@@ -1,5 +1,8 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fafaf7">
 <meta name="robots" content="noindex, nofollow, noimageindex">
+<link rel="modulepreload" href="./vendor/build/three.core.js">
+<link rel="modulepreload" href="./vendor/build/three.module.js">
+<link rel="preload" as="image" href="./artwork/pastel-friends.png">
 <title>布样间 · 睡袍试花</title><link rel="stylesheet" href="./style.css"></head><body>
 <header class="top"><div class="brand"><svg width="32" height="34" viewBox="0 0 32 34" aria-hidden="true"><path fill="#345747" d="m2 8 16-6 11 5-16 6z"/><path fill="#73917a" d="m2 15 10 5 17-7v4l-17 7-10-5z"/><path fill="#345747" d="m2 22 10 5 17-7v4l-17 7-10-5z"/></svg><strong>布样间</strong><span class="brand-sub">睡袍试花工作室</span></div><div class="topright"><span class="local">花稿仅在你的设备处理</span><button class="primary" id="save" disabled><svg viewBox="0 0 24 24"><path d="M12 3v11m-4-4 4 4 4-4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>保存预览图</button></div></header>
 <main><div class="workspace"><section class="stage" id="stage" aria-label="三维成衣预览"><canvas id="robe" aria-label="可旋转的睡袍三维模型"></canvas><div id="stagehead"><h1 id="modelName">青果领长睡袍</h1><div class="views"><button class="active" id="front" aria-pressed="true">正面</button><button id="back" aria-pressed="false">背面</button><button id="reset" aria-label="复位视图" title="复位视图"><svg viewBox="0 0 24 24"><path d="M6 8a7 7 0 1 1-1.1 6M3.5 5.5V10h4.7"/></svg></button></div></div><div id="load" role="status">正在打开三维模型…</div><div class="stagefoot"><svg viewBox="0 0 24 24"><path d="M8 12c-6 1-7 3-3 5 3.7 1.8 10.3 1.8 14 0 3-1.5 3-3.2-.5-4.5M8 17l-3.7-.5.8-3.5M12 3l5 3v6l-5 3-5-3V6zM7 6l5 3 5-3m-5 3v6"/></svg><span>拖动旋转 · 滚轮或双指缩放</span></div>
@@ -20,4 +23,4 @@
 </section></div>
 <section class="library"><div class="libhead"><h2>款式库</h2><span>选择款式试花</span></div><div class="modelgrid" id="models" aria-label="选择睡袍款式"></div></section></main>
 <dialog id="cropdialog"><div class="dialoghead"><h2>裁取一个花回</h2><button id="cancel" aria-label="关闭">×</button></div><p>在图中拖出花纹重复一次的区域。色卡和尺寸标注可以留在选区外。</p><canvas id="cropview"></canvas><div class="dialogfoot"><span id="selection"></span><button id="applycrop" class="primary">使用选区</button></div></dialog>
-<script type="module" src="./app.js"></script></body></html>
+<script type="module" src="./app.js?v=2"></script></body></html>

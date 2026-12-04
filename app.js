@@ -1,9 +1,18 @@
-import {RobeViewer} from './viewer.js';
+import {RobeViewer} from './viewer.js?v=2';
 const $=id=>document.getElementById(id);
 const catalogue=[
- {id:'pmk-long',name:'青果领长睡袍',short:'青果领长款'},
- {id:'pmk-short',name:'青果领短睡袍',short:'青果领短款'},
- {id:'hood-long',name:'AW25 带帽长睡袍',short:'AW25 带帽长款'}
+  {
+    id: 'pmk-long', name: '青果领长睡袍', short: '青果领长款',
+    bytes: 4116156, sha256: 'de338619110deae55b2cfc7d319e2ef9779a2706875707efad672b7f57bc33f7'
+  },
+  {
+    id: 'pmk-short', name: '青果领短睡袍', short: '青果领短款',
+    bytes: 5323432, sha256: 'a5e4922147377b82491e7e47b036c5d23d161555fafd808b29d512ceab23109e'
+  },
+  {
+    id: 'hood-long', name: 'AW25 带帽长睡袍', short: 'AW25 带帽长款',
+    bytes: 4852484, sha256: 'b92ce319457c76752ae23ef36e38bb29c0a6d9ad48b52d829f90c1a1b8cf20fa'
+  }
 ];
 const initialImage='./artwork/pastel-friends.png';
 let viewer, current=null, ready=false, printed=true, activeArt=null, originalArt=null, artTitle='',custom=false,objectURL=null,seq=0,artSeq=0,lastBox=null, view='front',repeat=[40,21.3];
@@ -30,13 +39,21 @@ function renderCards(){
   btn.addEventListener('click',()=>choose(model));wrap.append(btn);
  }
 }
-async function choose(model){
+async function choose(model, patternReady){
  if(!viewer)return;if(current===model&&ready)return;
  const token=++seq;current=model;ready=false;$('save').disabled=true;status('正在打开'+model.name+'…');
  $('modelName').textContent=model.name;
  document.querySelectorAll('.modelcard').forEach(b=>{const on=b.dataset.model===model.id;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on));});
  try{
-  await viewer.loadModel('./models/'+model.id+'.glb');if(token!==seq)return;
+  await viewer.loadModel('./models/' + model.id + '.glb', {
+    bytes: model.bytes, sha256: model.sha256,
+    onProgress(loaded, total) {
+      if (token === seq) status('正在打开' + model.name + '… ' + Math.floor(loaded * 100 / total) + '%');
+    }
+  });
+  if (token !== seq) return;
+  await patternReady;
+  if (token !== seq) return;
   await apply();if(token!==seq)return;
   viewer.setView('front');chosenView('front');ready=true;$('save').disabled=false;status('');
  }catch(e){if(token===seq){ready=false;status('模型打开失败，点击下方款式重试。');msg(e.message||'读取模型失败');}}
@@ -141,5 +158,9 @@ $('lightReset').addEventListener('click', () => {
   if (viewer) { viewer.resetKeyLight(); showLighting(); }
 });
 renderCards();
-try{viewer=new RobeViewer($('robe'));showLighting();await preset();await choose(catalogue[0]);}
+try{
+ viewer = new RobeViewer($('robe'));
+ showLighting();
+ await choose(catalogue[0], preset());
+}
 catch(e){status('三维预览未能启动，请用支持 WebGL 的浏览器打开。');msg(e.message||'图形渲染初始化失败');}

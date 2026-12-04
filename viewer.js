@@ -1,6 +1,7 @@
 import * as THREE from './vendor/build/three.module.js';
 import { GLTFLoader } from './vendor/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from './vendor/examples/jsm/controls/OrbitControls.js';
+import { downloadModel } from './model-download.js';
 
 const PRINT_MATERIAL = /^PRINT(?:$|[._\s-])/i;
 const STUDIO = 0xf7f7f4;
@@ -226,7 +227,7 @@ export class RobeViewer {
     shadow.camera.updateProjectionMatrix();
   }
 
-  async loadModel(url) {
+  async loadModel(url, downloadOptions) {
     if (this.disposed) throw new Error('预览器已关闭。');
     const version = ++this.modelVersion;
     this.controller?.abort();
@@ -236,9 +237,7 @@ export class RobeViewer {
     let pending;
     try {
       const address = new URL(url, document.baseURI);
-      const response = await fetch(address, { signal });
-      if (!response.ok) throw new Error('模型文件读取失败（' + response.status + '）。');
-      const binary = await response.arrayBuffer();
+      const binary = await downloadModel(address, signal, downloadOptions);
       if (version !== this.modelVersion) return false;
       const base = ['blob:', 'data:'].includes(address.protocol) ? document.baseURI : new URL('.', address).href;
       const gltf = await new GLTFLoader().parseAsync(binary, base);
