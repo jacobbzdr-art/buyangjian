@@ -1,0 +1,7 @@
+User-agent: Baiduspider
+Disallow: /
+
+User-agent: *
+Disallow: /models/
+Disallow: /artwork/
+Disallow: /thumbs/
