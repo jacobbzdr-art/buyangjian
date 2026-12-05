@@ -17,6 +17,7 @@ const catalogue=[
 ];
 const initialImage='./artwork/pastel-friends.png';
 let viewer, current=null, ready=false, printed=true, activeArt=null, originalArt=null, artTitle='',custom=false,objectURL=null,seq=0,artSeq=0,lastBox=null, view='front',repeat=[40,21.3];
+let pendingAnalysis = null, sheetInfo = null;
 let scaleKnown = [true, true], physicalRatio = 21.3 / 40;
 function msg(str){$('notice').textContent=str;}
 function status(str){$('load').textContent=str;$('load').hidden=!str;}
@@ -25,7 +26,7 @@ function fmt(n){return Number(n.toFixed(3)).toString();}
 function imageOf(url){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error('图片读取失败，请使用 PNG、JPG 或 WebP。'));im.src=url;});}
 function scaleUI() {
  const known = scaleKnown.every(Boolean);
- $('sizeState').textContent = known ? '已设花回' : '尺寸待确认';
+ $('sizeState').textContent = known ? (sheetInfo?.autoApplied ? '自动识别' : '已设花回') : '尺寸待确认';
  $('sizeState').classList.toggle('pending', !known);
  $('scaleHint').textContent = known
    ? '宽和高对应整组花纹重复一次的距离。'
@@ -77,22 +78,33 @@ async function choose(model, patternReady){
   viewer.setView('front');chosenView('front');ready=true;$('save').disabled=false;status('');
  }catch(e){if(token===seq){ready=false;status('模型打开失败，点击下方款式重试。');msg(e.message||'读取模型失败');}}
 }
-async function setArt(im, name, local, url = null, measured = null) {
- activeArt = originalArt = im;
+async function setArt(im, name, local, url = null, measured = null, detected = null) {
+ if (sheetInfo?.tileURL) URL.revokeObjectURL(sheetInfo.tileURL);
+ sheetInfo = detected;
+ if (sheetInfo) sheetInfo.autoApplied = sheetInfo.kind === 'ready';
+ originalArt = im;
+ activeArt = detected ? (detected.tile || null) : im;
  artTitle = name;
  custom = local;
- lastBox = null;
+ lastBox = detected?.box?.slice() || null;
  if (objectURL && objectURL !== url) URL.revokeObjectURL(objectURL);
  objectURL = url;
- printed = true;
+ printed = !!activeArt && (!detected || !!measured);
  const supplied = local ? measured : [40, 21.3];
- repeat = supplied || estimateRepeat(im.naturalWidth, im.naturalHeight);
+ const sizeImage = activeArt || im;
+ repeat = supplied || estimateRepeat(sizeImage.naturalWidth, sizeImage.naturalHeight);
  scaleKnown = [!!supplied, !!supplied];
- physicalRatio = supplied ? repeat[1] / repeat[0] : im.naturalHeight / im.naturalWidth;
+ physicalRatio = supplied ? repeat[1] / repeat[0] : sizeImage.naturalHeight / sizeImage.naturalWidth;
  $('lock').checked = Math.abs(repeat[1] / repeat[0] - physicalRatio) < 1e-6;
  if ($('cropdialog').open) $('cropdialog').close();
  artUI();
  await apply();
+}
+function stopAnalysis() {
+ pendingAnalysis?.abort();
+ pendingAnalysis = null;
+ $('drop').removeAttribute('aria-busy');
+ $('crop').disabled = false;
 }
 async function upload(file) {
  if (!file) return;
@@ -100,22 +112,49 @@ async function upload(file) {
    msg('请选择 PNG、JPG 或 WebP 图片。');
    return;
  }
+ stopAnalysis();
  const token = ++artSeq;
+ const controller = new AbortController();
+ pendingAnalysis = controller;
  const url = URL.createObjectURL(file);
+ if ($('cropdialog').open) $('cropdialog').close();
+ $('drop').setAttribute('aria-busy','true');
+ $('crop').disabled = true;
+ msg('正在识别花回和厘米标注…');
+ let result;
  try {
-   const [im, measured] = await Promise.all([imageOf(url), readRepeatCm(file)]);
-   if (token !== artSeq) { URL.revokeObjectURL(url); return; }
-   await setArt(im, file.name || '粘贴的花稿', true, url, measured);
+   const [im, named] = await Promise.all([imageOf(url), readRepeatCm(file)]);
    if (token !== artSeq) return;
-   if (measured) msg('已按 ' + measured.join(' × ') + ' 厘米试花');
-   else { msg(''); openCrop(); }
+   try {
+     const {analyzeSheet} = await import('./sheet-import.js');
+     result = await analyzeSheet(im, controller.signal);
+   } catch (error) {
+     if (controller.signal.aborted) return;
+     result = {kind:'unavailable'};
+   }
+   if (token !== artSeq) return;
+   const failed = result?.kind === 'unavailable';
+   if (failed) result = null;
+   const measured = result ? (result.kind === 'ready' ? result.values : null) : named;
+   await setArt(im, file.name || '粘贴的花稿', true, url, measured, result);
+   if (token !== artSeq) return;
+   if (result?.kind === 'ready') msg('已自动去标注 · ' + measured.join(' × ') + ' 厘米');
+   else if (measured) msg('已按 ' + measured.join(' × ') + ' 厘米试花');
+   else {
+     msg(failed ? '此浏览器暂时无法自动识别，可以手动设置。' : '');
+     openCrop();
+   }
  } catch (error) {
-   if (objectURL !== url) URL.revokeObjectURL(url);
    if (token === artSeq) msg(error.message || '花稿读取失败');
+ } finally {
+   if (objectURL !== url) URL.revokeObjectURL(url);
+   if (result && result !== sheetInfo && result.tileURL) URL.revokeObjectURL(result.tileURL);
+   if (pendingAnalysis === controller) stopAnalysis();
  }
 }
 async function preset(){
- const token=++artSeq;try{const im=await imageOf(initialImage);if(token!==artSeq)return;await setArt(im,'四色小人',false);msg('');}catch(e){msg(e.message);}
+ stopAnalysis();
+ const token=++artSeq;try{const im=await imageOf(initialImage);if(token!==artSeq)return;await setArt(im,'四色小人',false);if(token===artSeq)msg('');}catch(e){msg(e.message);}
 }
 function mode(on){printed=on;artUI();apply().catch(e=>msg(e.message));}
 function changeDim(index, onBlur) {
@@ -137,6 +176,7 @@ function changeDim(index, onBlur) {
  }
  // Tabbing through an estimated value does not confirm its physical size.
  if (!onBlur) {
+   if (sheetInfo) sheetInfo.autoApplied = false;
    scaleKnown[index] = true;
    if ($('lock').checked) scaleKnown = [true, true];
  }
@@ -191,11 +231,52 @@ function drawCrop() {
  cropFields.forEach((input, i) => {
    if (editedCropSize[i]) return;
    const cm = repeat[i] * rect[i + 2] / base[i + 2];
-   input.value = scaleKnown[i] && validCm(cm) ? fmt(cm) : '';
+   const detectedValue = (isDetectedBox(rect) || (sheetInfo && !sheetInfo.tile)) ? sheetInfo.values[i] : null;
+   input.value = scaleKnown[i] && validCm(cm) ? fmt(cm) : detectedValue ?? '';
  });
- $('applycrop').disabled = w < 2 || h < 2;
- $('estimateCrop').disabled = w < 2 || h < 2;
+ const unsafeBox = isDetectedBox(rect) && !sheetInfo.tile;
+ $('applycrop').disabled = w < 2 || h < 2 || unsafeBox;
+ $('estimateCrop').disabled = $('applycrop').disabled;
+ $('estimateCrop').hidden = scaleKnown.every(Boolean) || (isDetectedBox(rect) && !!sheetInfo.tile);
+ reviewUI();
 }
+
+function isDetectedBox(box) {
+ return Boolean(sheetInfo?.box && box?.every((value, i) => value === sheetInfo.box[i]));
+}
+
+function reviewUI() {
+ const detected = isDetectedBox(rect);
+ const pending = detected && !scaleKnown.every(Boolean);
+ $('sheetReport').hidden = !sheetInfo;
+ $('cropInstructions').hidden = !!(detected && sheetInfo?.tile);
+ $('returnDetected').hidden = !sheetInfo?.tile || detected;
+ const suggestion = pending && sheetInfo.kind === 'conflict' && validCm(sheetInfo.suggestedHeight);
+ $('useProportion').hidden = !suggestion;
+ $('applycrop').textContent = pending && sheetInfo.kind === 'conflict' ? '用填写的尺寸' : '按实寸试花';
+ if (!sheetInfo) return;
+ let text;
+ if (!detected) text = '已切换为手选。请选没有尺寸线和文字的完整花回。';
+ else if (!sheetInfo.tile) text = '找到了尺寸框，但无法从周围花纹补全被挡住的部分。请重新框选干净的花回，或换用无标注花稿。';
+ else if (pending && sheetInfo.kind === 'conflict') {
+   text = '原图标注 ' + sheetInfo.values.join(' × ') + ' 厘米，与图上花回的宽高比例不符。请按工艺单确认。';
+ } else if (pending && sheetInfo.kind === 'missing') text = '已取出干净花回，请补全未读清的厘米数。';
+ else if (pending && sheetInfo.kind === 'confirm') text = '已取出花回，部分数字不够清楚。请对照原图确认尺寸。';
+ else text = '已从相邻的重复花纹取出一个完整花回。';
+ $('sheetMessage').textContent = text;
+ const thumb=$('sheetThumb');
+ thumb.hidden = !detected || !sheetInfo.tile;
+ if (!thumb.hidden) thumb.src = sheetInfo.tileURL;
+ if (suggestion) $('useProportion').textContent = '以宽 ' + sheetInfo.values[0] + ' 推算，用高约 ' + sheetInfo.suggestedHeight + ' 厘米';
+}
+$('returnDetected').onclick = () => {
+ rect = sheetInfo.box.slice(); editedCropSize = [false,false]; drawCrop();
+};
+$('useProportion').onclick = () => {
+ if (isDetectedBox(rect) && sheetInfo.kind === 'conflict' && validCm(sheetInfo.suggestedHeight)) {
+   useCrop([sheetInfo.values[0],sheetInfo.suggestedHeight]);
+ }
+};
 
 function openCrop() {
  if (!originalArt) return;
@@ -234,9 +315,10 @@ async function useCrop(measured) {
  const chosen = rect.slice();
  const base = originalArt;
  const token = ++artSeq;
- let im = base;
+ const restored = isDetectedBox(chosen) && sheetInfo.tile;
+ let im = restored || base;
  try {
-   if (chosen[2] !== base.naturalWidth || chosen[3] !== base.naturalHeight) {
+   if (!restored && (chosen[2] !== base.naturalWidth || chosen[3] !== base.naturalHeight)) {
      const tile = document.createElement('canvas');
      const factor = Math.min(1, 4096 / Math.max(chosen[2], chosen[3]));
      tile.width = Math.max(1, Math.round(chosen[2] * factor));
@@ -246,6 +328,7 @@ async function useCrop(measured) {
    }
    if (token !== artSeq || !dialog.open) return;
    lastBox = chosen;
+   if (sheetInfo) sheetInfo.autoApplied = false;
    activeArt = im;
    printed = true;
    repeat = measured || estimateRepeat(chosen[2], chosen[3]);

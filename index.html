@@ -3,12 +3,12 @@
 <link rel="modulepreload" href="./vendor/build/three.core.js">
 <link rel="modulepreload" href="./vendor/build/three.module.js">
 <link rel="preload" as="image" href="./artwork/pastel-friends.png">
-<title>布样间 · 睡袍试花</title><link rel="stylesheet" href="./style.css?v=repeat-cm-1"></head><body>
+<title>布样间 · 睡袍试花</title><link rel="stylesheet" href="./style.css?v=auto-sheet-1"></head><body>
 <header class="top"><div class="brand"><svg width="32" height="34" viewBox="0 0 32 34" aria-hidden="true"><path fill="#345747" d="m2 8 16-6 11 5-16 6z"/><path fill="#73917a" d="m2 15 10 5 17-7v4l-17 7-10-5z"/><path fill="#345747" d="m2 22 10 5 17-7v4l-17 7-10-5z"/></svg><strong>布样间</strong><span class="brand-sub">睡袍试花工作室</span></div><div class="topright"><span class="local">花稿仅在你的设备处理</span><button class="primary" id="save" disabled><svg viewBox="0 0 24 24"><path d="M12 3v11m-4-4 4 4 4-4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>保存预览图</button></div></header>
 <main><div class="workspace"><section class="stage" id="stage" aria-label="三维成衣预览"><canvas id="robe" aria-label="可旋转的睡袍三维模型"></canvas><div id="stagehead"><h1 id="modelName">青果领长睡袍</h1><div class="views"><button class="active" id="front" aria-pressed="true">正面</button><button id="back" aria-pressed="false">背面</button><button id="reset" aria-label="复位视图" title="复位视图"><svg viewBox="0 0 24 24"><path d="M6 8a7 7 0 1 1-1.1 6M3.5 5.5V10h4.7"/></svg></button></div></div><div id="load" role="status">正在打开三维模型…</div><div class="stagefoot"><svg viewBox="0 0 24 24"><path d="M8 12c-6 1-7 3-3 5 3.7 1.8 10.3 1.8 14 0 3-1.5 3-3.2-.5-4.5M8 17l-3.7-.5.8-3.5M12 3l5 3v6l-5 3-5-3V6zM7 6l5 3 5-3m-5 3v6"/></svg><span>拖动旋转 · 滚轮或双指缩放</span></div>
 <button type="button" id="lightToggle" class="light-toggle" aria-expanded="false" aria-controls="lightPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.5 1.5m11.2 11.2 1.5 1.5M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5"/></svg>灯光</button></section>
 <aside class="panel" aria-label="面料设置"><div class="panelhead"><h2>面料设置</h2><div class="switch"><button id="print" class="active" aria-pressed="true">印花</button><button id="plain" aria-pressed="false">素色</button></div></div>
-<div class="upload" id="drop" role="button" tabindex="0" aria-label="选择或拖入花稿"><svg viewBox="0 0 24 24"><path d="M12 16V4m-4.6 4.5L12 4l4.6 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><strong>选择花稿</strong><span>也可拖入或粘贴图片</span><small>PNG · JPG · WebP</small></div><input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<div class="upload" id="drop" role="button" tabindex="0" aria-label="选择或拖入花稿"><svg viewBox="0 0 24 24"><path d="M12 16V4m-4.6 4.5L12 4l4.6 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><strong>选择花稿</strong><span>带尺寸框的花稿可自动识别</span><small>PNG · JPG · WebP</small></div><input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
 <div class="swatchbox"><div class="swatch" id="swatch"></div><div class="selectedart"><strong id="artName">四色小人</strong><span id="artInfo">示例花稿</span></div><button id="crop" class="subtle" title="选取完整花回并填写实际厘米数">设置花回</button></div>
 <div class="rule"></div><div class="dimhead"><h3>花回尺寸（厘米）</h3><span id="sizeState">已设花回</span></div><div class="dimensions"><label>宽度<input id="w" type="number" value="40" min="0.5" max="300" step="any" inputmode="decimal"></label><span>×</span><label>高度<input id="h" type="number" value="21.3" min="0.5" max="300" step="any" inputmode="decimal"></label></div>
 <label class="lock"><input id="lock" type="checkbox" checked>保持宽高比例</label><p class="hint" id="scaleHint">一组花纹在面料上重复的实际宽度和高度。</p>
@@ -26,11 +26,13 @@
 <dialog id="cropdialog" aria-labelledby="cropTitle">
 <form id="cropForm">
   <div class="dialoghead"><h2 id="cropTitle">设置一个花回</h2><button type="button" id="cancel" aria-label="关闭">×</button></div>
-  <p>如果整张图就是一个花回，直接填宽高。带尺寸框的花稿，请在干净处拖出与大框相同的一组花纹，保留花纹之间的空白，避开标注和色卡。</p>
+  <div id="sheetReport" role="status" hidden><img id="sheetThumb" alt="清理后的花回" hidden><p id="sheetMessage"></p></div>
+  <p id="cropInstructions">如果整张图就是一个花回，直接填宽高。带尺寸框的花稿，请在干净处拖出与大框相同的一组花纹，保留花纹之间的空白，避开标注和色卡。</p>
   <canvas id="cropview" aria-label="在原图上拖动选取一个完整花回"></canvas>
-  <div class="crop-selection"><span id="selection"></span><button type="button" id="wholeImage" class="textbtn">选整张图</button></div>
+  <div class="crop-selection"><span id="selection"></span><button type="button" id="returnDetected" class="textbtn" hidden>用识别的花回</button><button type="button" id="wholeImage" class="textbtn">选整张图</button></div>
   <div class="dimensions"><label>花回宽（厘米）<input id="cropWidth" type="number" inputmode="decimal" min="0.5" max="300" step="any" required></label><span>×</span><label>花回高（厘米）<input id="cropHeight" type="number" inputmode="decimal" min="0.5" max="300" step="any" required></label></div>
   <p>填大框的宽和高。小框标的是单个图案的大小，留作核对。</p>
+  <button type="button" id="useProportion" hidden></button>
   <div class="crop-actions"><button type="button" id="estimateCrop" class="textbtn">先看估算效果</button><button type="submit" id="applycrop" class="primary">按实寸试花</button></div>
 </form></dialog>
-<script type="module" src="./app.js?v=repeat-cm-1"></script></body></html>
+<script type="module" src="./app.js?v=auto-sheet-1"></script></body></html>

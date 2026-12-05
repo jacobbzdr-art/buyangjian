@@ -25,3 +25,10 @@
 .crop-actions [hidden], #fabricProof[hidden] { display: none; }
 #cropdialog { max-height: 94vh; max-height: 94dvh; overflow: auto; }
 #cropForm { margin: 0; }
+#sheetReport { display: flex; align-items: center; gap: 10px; margin: 10px 0; padding: 9px 12px; border-left: 3px solid #789481; background: #f1f5f0; }
+#sheetReport p { margin: 0; color: #32463a; }
+#sheetThumb { width: 54px; height: 54px; object-fit: contain; flex: none; }
+#sheetReport[hidden], #sheetThumb[hidden], #returnDetected[hidden], #useProportion[hidden], #cropInstructions[hidden] { display: none; }
+#useProportion { width: 100%; margin-bottom: 12px; padding: 8px; border: 1px solid #b8cabc; border-radius: 5px; color: var(--green); background: #f5f8f3; font-size: 14px; }
+#drop[aria-busy="true"] { border-color: #547660; }
+.crop-selection { flex-wrap: wrap; }
