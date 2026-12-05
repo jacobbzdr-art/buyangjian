@@ -149,13 +149,13 @@ async function upload(file) {
  if ($('cropdialog').open) $('cropdialog').close();
  $('drop').setAttribute('aria-busy','true');
  $('crop').disabled = true;
- msg('正在识别花回和厘米标注…');
+ msg('正在识别花回和尺寸标注…');
  let result;
  try {
    const [im, named] = await Promise.all([imageOf(url), readRepeatCm(file)]);
    if (token !== artSeq) return;
    try {
-     const {analyzeSheet} = await import('./sheet-import.js?v=2');
+     const {analyzeSheet} = await import('./sheet-import.js?v=3');
      result = await analyzeSheet(im, controller.signal);
    } catch (error) {
      if (controller.signal.aborted) return;

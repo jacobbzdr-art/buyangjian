@@ -1,4 +1,4 @@
-import {difference, inkMask, chromaMask} from './sheet-frame.js';
+import {difference, inkMask, chromaMask} from './sheet-frame.js?v=3';
 
 function integral(mask,w,h) {
   const out=new Uint32Array((w+1)*(h+1));
@@ -274,13 +274,20 @@ function protectPrintedInk(data,mask,areas,w,h,xr,yr,px,py) {
 
 
 export function extractRepeat(data,w,h,frame,frames=[frame],labels=[]) {
+  const areas=annotationAreas(w,h,frames,labels);
   const raw=inkMask(data,frame.ink,34);
   const chroma=chromaMask(data,frame.ink);
-  // Include blurred line fringes around saturated blue/purple ink, especially on resaved JPEGs.
-  if(chroma && frame.ink[2]>Math.max(frame.ink[0],frame.ink[1])+55)for(let k=0;k<raw.length;k++)raw[k]|=chroma[k];
+  const blueContrast=frame.ink[2]-Math.max(frame.ink[0],frame.ink[1]);
+  if(chroma && blueContrast>55) {
+    // At a measured line or label, also remove its faded JPEG edges. Elsewhere
+    // require stronger chroma so printed navy plaid survives across all copies.
+    for(let k=0;k<raw.length;k++) {
+      const i=k*4;
+      if(chroma[k] && (areas[k] || data[i+2]-Math.max(data[i],data[i+1])>blueContrast*.58)) raw[k]=1;
+    }
+  }
   const mask=dilate(raw,w,h,Math.max(2,Math.round(Math.min(w,h)/450)));
   const bg=groundColor(data,w,frame);
-  const areas=annotationAreas(w,h,frames,labels);
   function measure(avoid) {
     const fx=fabricRange(data,w,h,frame,frame.w,false,avoid,bg),fy=fabricRange(data,w,h,frame,frame.h,true,avoid,bg);
     const points=featurePoints(data,w,h,frame,avoid,fx,fy);

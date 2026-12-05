@@ -1,6 +1,6 @@
-import {detectFrames, enhancedFrames} from './sheet-frame.js';
-import {readFrameLabels} from './sheet-text.js';
-import {extractRepeat} from './sheet-tile.js?v=2';
+import {detectFrames, enhancedFrames} from './sheet-frame.js?v=3';
+import {readFrameLabels} from './sheet-text.js?v=3';
+import {extractRepeat} from './sheet-tile.js?v=3';
 
 self.onmessage = ({data:{pixels,width,height,bank}}) => {
   try {

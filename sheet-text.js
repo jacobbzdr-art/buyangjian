@@ -1,4 +1,4 @@
-import {inkMask, chromaMask} from './sheet-frame.js';
+import {inkMask, chromaMask} from './sheet-frame.js?v=3';
 
 const GRID_W = 15, GRID_H = 22;
 function descriptor(mask, stride, box, turn = 0) {
@@ -81,7 +81,7 @@ function readingBox(box, turn) {
   return {...box};
 }
 
-// A number must share a baseline with its decimal point and a legible cm suffix.
+// A number must share a baseline with its decimal point and a legible unit suffix.
 // Never turn a stand-alone motif label or a number elsewhere on the page into a repeat.
 function findValues(boxes, mask, stride, frame, bank, turn) {
   const maxGlyph = Math.min(frame.w, frame.h) * .44;
@@ -109,15 +109,16 @@ function findValues(boxes, mask, stride, frame, bank, turn) {
     for (const p of candidates) {
       if (p.x < end-1) continue;
       if (p.x-end>size*.78 || word.length>10) break;
-      if(word.endsWith('c') && p.h<=size*.32)continue;
+      if(/[cm]$/.test(word) && p.h<=size*.32)continue;
       const item=p.h<=size*.32 ? {letter:'.',cost:0,margin:1} : glyph(p);
       word+=item.letter;end=p.x+p.w;
       cost+=item.cost;worst=Math.max(worst,item.cost);
-      if (/\d/.test(item.letter)) leastMargin=Math.min(leastMargin,item.margin);
+      if (item.letter!=='.') leastMargin=Math.min(leastMargin,item.margin);
       const s=p.source;
       left=Math.min(left,s.x);top=Math.min(top,s.y);right=Math.max(right,s.x+s.w);bottom=Math.max(bottom,s.y+s.h);
-      if (/^\d{1,3}(?:\.\d{1,3})?cm$/.test(word)) {
-        const value=Number(word.slice(0,-2));
+      const dimension=/^(\d{1,4}(?:\.\d{1,3})?)(cm|mm)$/.exec(word);
+      if (dimension) {
+        const value=Number(dimension[1])/(dimension[2]==='mm'?10:1);
         if (value>=.5 && value<=300) lines.push({value, text:word,x:left,y:top,w:right-left,h:bottom-top,
           cost:cost/word.length,worst,margin:leastMargin,turn});
         break;
