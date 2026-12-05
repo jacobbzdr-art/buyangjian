@@ -1,3 +1,4 @@
+import {estimateRepeat, readRepeatCm, validCm} from './fabric-scale.js';
 import {RobeViewer} from './viewer.js?v=2';
 const $=id=>document.getElementById(id);
 const catalogue=[
@@ -16,18 +17,36 @@ const catalogue=[
 ];
 const initialImage='./artwork/pastel-friends.png';
 let viewer, current=null, ready=false, printed=true, activeArt=null, originalArt=null, artTitle='',custom=false,objectURL=null,seq=0,artSeq=0,lastBox=null, view='front',repeat=[40,21.3];
+let scaleKnown = [true, true], physicalRatio = 21.3 / 40;
 function msg(str){$('notice').textContent=str;}
 function status(str){$('load').textContent=str;$('load').hidden=!str;}
 function press(el,yes){el.classList.toggle('active',yes);el.setAttribute('aria-pressed',String(yes));}
 function fmt(n){return Number(n.toFixed(3)).toString();}
 function imageOf(url){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error('图片读取失败，请使用 PNG、JPG 或 WebP。'));im.src=url;});}
-function artUI(){
- $('artName').textContent=artTitle;$('artName').title=artTitle;
- $('artInfo').textContent=(custom?'本地花稿':'示例花稿')+(activeArt?' · '+activeArt.naturalWidth+' × '+activeArt.naturalHeight:'');
- $('swatch').style.backgroundImage=activeArt?'url("'+activeArt.src+'")':'none';
- $('w').value=fmt(repeat[0]);$('h').value=fmt(repeat[1]);
- $('scaleHint').textContent=custom?'单位是厘米，可按花稿标注校正尺寸。':'一组花纹在面料上重复的实际宽度和高度。';
- press($('print'),printed);press($('plain'),!printed);
+function scaleUI() {
+ const known = scaleKnown.every(Boolean);
+ $('sizeState').textContent = known ? '已设花回' : '尺寸待确认';
+ $('sizeState').classList.toggle('pending', !known);
+ $('scaleHint').textContent = known
+   ? '宽和高对应整组花纹重复一次的距离。'
+   : '现在按估算尺寸显示。点「设置花回」，按花稿大框填写宽和高。';
+ $('fabricProof').hidden = !known;
+ const proof = $('proofTile');
+ proof.style.backgroundImage = activeArt ? 'url("' + activeArt.src + '")' : 'none';
+ proof.style.backgroundSize = (100 * repeat[0] / 40) + '% ' + (100 * repeat[1] / 40) + '%';
+}
+
+function artUI() {
+ $('artName').textContent = artTitle;
+ $('artName').title = artTitle;
+ $('artInfo').textContent = (custom ? '本地花稿' : '示例花稿') +
+   (activeArt ? ' · ' + activeArt.naturalWidth + ' × ' + activeArt.naturalHeight : '');
+ $('swatch').style.backgroundImage = activeArt ? 'url("' + activeArt.src + '")' : 'none';
+ $('w').value = fmt(repeat[0]);
+ $('h').value = fmt(repeat[1]);
+ press($('print'), printed);
+ press($('plain'), !printed);
+ scaleUI();
 }
 function chosenView(v){view=v;press($('front'),v==='front');press($('back'),v==='back');}
 async function apply(){if(viewer)await viewer.setPattern(printed?activeArt:null,repeat[0],repeat[1]);}
@@ -58,37 +77,74 @@ async function choose(model, patternReady){
   viewer.setView('front');chosenView('front');ready=true;$('save').disabled=false;status('');
  }catch(e){if(token===seq){ready=false;status('模型打开失败，点击下方款式重试。');msg(e.message||'读取模型失败');}}
 }
-async function setArt(im,name,local,url=null){
- activeArt=originalArt=im;artTitle=name;custom=local;lastBox=null;
- if(objectURL&&objectURL!==url)URL.revokeObjectURL(objectURL);objectURL=url;
- printed=true;const r=im.naturalHeight/im.naturalWidth;
- const w=local?Math.max(.5,Math.min(300,Math.max(.5/r,Math.min(40,300/r)))):40;
- repeat=[w,local?Math.min(300,Math.max(.5,w*r)):21.3];
- if(local&&Math.abs(repeat[1]/repeat[0]-r)>1e-6)$('lock').checked=false;artUI();await apply();
+async function setArt(im, name, local, url = null, measured = null) {
+ activeArt = originalArt = im;
+ artTitle = name;
+ custom = local;
+ lastBox = null;
+ if (objectURL && objectURL !== url) URL.revokeObjectURL(objectURL);
+ objectURL = url;
+ printed = true;
+ const supplied = local ? measured : [40, 21.3];
+ repeat = supplied || estimateRepeat(im.naturalWidth, im.naturalHeight);
+ scaleKnown = [!!supplied, !!supplied];
+ physicalRatio = supplied ? repeat[1] / repeat[0] : im.naturalHeight / im.naturalWidth;
+ $('lock').checked = Math.abs(repeat[1] / repeat[0] - physicalRatio) < 1e-6;
+ if ($('cropdialog').open) $('cropdialog').close();
+ artUI();
+ await apply();
 }
-async function upload(file){
- if(!file)return;
- if(!(/image\/(png|jpeg|webp)/i.test(file.type)||/\.(png|jpe?g|webp)$/i.test(file.name))){msg('请选 PNG、JPG 或 WebP 图片。');return;}
- const token=++artSeq;const url=URL.createObjectURL(file);
- try{
-  const im=await imageOf(url);if(token!==artSeq){URL.revokeObjectURL(url);return;}
-  await setArt(im,file.name||'粘贴的花稿',true,url);msg('已应用到成衣');
- }catch(e){if(objectURL!==url)URL.revokeObjectURL(url);msg(e.message||'花稿读取失败');}
+async function upload(file) {
+ if (!file) return;
+ if (!(/image\/(png|jpeg|webp)/i.test(file.type) || /\.(png|jpe?g|webp)$/i.test(file.name))) {
+   msg('请选择 PNG、JPG 或 WebP 图片。');
+   return;
+ }
+ const token = ++artSeq;
+ const url = URL.createObjectURL(file);
+ try {
+   const [im, measured] = await Promise.all([imageOf(url), readRepeatCm(file)]);
+   if (token !== artSeq) { URL.revokeObjectURL(url); return; }
+   await setArt(im, file.name || '粘贴的花稿', true, url, measured);
+   if (token !== artSeq) return;
+   if (measured) msg('已按 ' + measured.join(' × ') + ' 厘米试花');
+   else { msg(''); openCrop(); }
+ } catch (error) {
+   if (objectURL !== url) URL.revokeObjectURL(url);
+   if (token === artSeq) msg(error.message || '花稿读取失败');
+ }
 }
 async function preset(){
  const token=++artSeq;try{const im=await imageOf(initialImage);if(token!==artSeq)return;await setArt(im,'四色小人',false);msg('');}catch(e){msg(e.message);}
 }
 function mode(on){printed=on;artUI();apply().catch(e=>msg(e.message));}
-function changeDim(index,onBlur){
- const el=$(index===0?'w':'h');let n=Number(el.value);
- if(!Number.isFinite(n)||n<.5||n>300){if(onBlur){el.value=fmt(repeat[index]);msg('尺寸范围为 0.5 至 300 厘米');}return;}
- const dims=repeat.slice();dims[index]=n;
- if($('lock').checked&&activeArt){
-  const ratio=activeArt.naturalHeight/activeArt.naturalWidth;dims[1-index]=index===0?n*ratio:n/ratio;
-  if(dims[1-index]<.5||dims[1-index]>300){if(onBlur){el.value=fmt(repeat[index]);msg('关联尺寸超出范围，可取消比例锁定');}return;}
-  $(index===0?'h':'w').value=fmt(dims[1-index]);
+function changeDim(index, onBlur) {
+ const el = $(index === 0 ? 'w' : 'h');
+ const n = el.valueAsNumber;
+ if (!validCm(n)) {
+   if (onBlur) { el.value = fmt(repeat[index]); msg('可填写 0.5 至 300 厘米'); }
+   return;
  }
- repeat=dims;viewer?.setRepeat(...repeat);if(onBlur)el.value=fmt(n);msg('');
+ const dims = repeat.slice();
+ dims[index] = n;
+ if ($('lock').checked) {
+   dims[1 - index] = index === 0 ? n * physicalRatio : n / physicalRatio;
+   if (!validCm(dims[1 - index])) {
+     if (onBlur) { el.value = fmt(repeat[index]); msg('关联尺寸超出范围，可取消比例锁定'); }
+     return;
+   }
+   $(index === 0 ? 'h' : 'w').value = fmt(dims[1 - index]);
+ }
+ // Tabbing through an estimated value does not confirm its physical size.
+ if (!onBlur) {
+   scaleKnown[index] = true;
+   if ($('lock').checked) scaleKnown = [true, true];
+ }
+ repeat = dims;
+ viewer?.setRepeat(...repeat);
+ if (onBlur) el.value = fmt(n);
+ scaleUI();
+ msg('');
 }
 const drop=$('drop');
 drop.onclick=()=>$('file').click();drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click();}};
@@ -99,30 +155,117 @@ document.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files
 document.addEventListener('drop',e=>{if(e.dataTransfer.files.length){e.preventDefault();drop.classList.remove('drag');upload(e.dataTransfer.files[0]);}});
 document.addEventListener('paste',e=>{const item=Array.from(e.clipboardData?.items||[]).find(x=>x.type.startsWith('image/'));if(item){e.preventDefault();upload(item.getAsFile());}});
 for(const [key,i] of [['w',0],['h',1]]){$(key).oninput=()=>changeDim(i,false);$(key).onblur=()=>changeDim(i,true);}
-$('lock').onchange=()=>{if($('lock').checked)changeDim(0,true);};
+$('lock').onchange = () => { if ($('lock').checked) physicalRatio = repeat[1] / repeat[0]; };
 $('print').onclick=()=>mode(true);$('plain').onclick=()=>mode(false);$('example').onclick=preset;
 for(const side of ['front','back'])$(side).onclick=()=>{if(ready){viewer.setView(side);chosenView(side);}};
 $('reset').onclick=()=>{if(ready){viewer.resetView();chosenView('front');}};
 $('robe').addEventListener('robe-view',e=>chosenView(e.detail.view==='orbit'?'free':e.detail.view));
 $('save').onclick=()=>{if(!ready)return;try{const link=document.createElement('a');link.download=current.name+'-'+(printed?artTitle:'素色')+'-'+({front:'正面',back:'背面',free:'旋转视图'}[view])+'.png';link.href=viewer.png();link.click();msg('预览图已导出');}catch(e){msg('预览图导出失败，请重试。');}};
-const cv=$('cropview');const cx=cv.getContext('2d');let rect=null,drag=null;
-function drawCrop(){
- if(!originalArt||!rect)return;const iw=originalArt.naturalWidth,ih=originalArt.naturalHeight;
- const f=Math.min((Math.min(innerWidth*.82,575))/iw,Math.min(innerHeight*.48,425)/ih);const cw=Math.max(1,Math.round(iw*f)),ch=Math.max(1,Math.round(ih*f));cv.style.width=cw+'px';cv.style.height=ch+'px';cv.width=cw*2;cv.height=ch*2;
- cx.drawImage(originalArt,0,0,cv.width,cv.height);let [x,y,w,h]=rect;let a=x*cv.width/iw,b=y*cv.height/ih,c=w*cv.width/iw,d=h*cv.height/ih;
- cx.fillStyle='#102a20a0';cx.beginPath();cx.rect(0,0,cv.width,cv.height);cx.rect(a,b,c,d);cx.fill('evenodd');cx.strokeStyle='#fff';cx.lineWidth=4;cx.strokeRect(a,b,c,d);cx.setLineDash([9,6]);cx.lineWidth=2;cx.strokeStyle='#2d6246';cx.strokeRect(a,b,c,d);cx.setLineDash([]);
- $('selection').textContent=Math.round(w)+' × '+Math.round(h)+' 像素';$('applycrop').disabled=w<2||h<2;
+const cv = $('cropview');
+const cx = cv.getContext('2d');
+const dialog = $('cropdialog');
+const cropFields = [$('cropWidth'), $('cropHeight')];
+let rect = null, drag = null;
+let editedCropSize = [false, false];
+
+function fullBox() { return [0, 0, originalArt.naturalWidth, originalArt.naturalHeight]; }
+
+function drawCrop() {
+ if (!originalArt || !rect) return;
+ const [, , iw, ih] = fullBox();
+ const fit = Math.min(Math.min(innerWidth * .80, 560) / iw, Math.min(innerHeight * .38, 370) / ih);
+ const width = Math.max(1, Math.round(iw * fit)), height = Math.max(1, Math.round(ih * fit));
+ cv.style.width = width + 'px';
+ cv.style.height = height + 'px';
+ cv.width = width * 2;
+ cv.height = height * 2;
+ cx.drawImage(originalArt, 0, 0, cv.width, cv.height);
+ const [x, y, w, h] = rect;
+ const a = x * cv.width / iw, b = y * cv.height / ih, c = w * cv.width / iw, d = h * cv.height / ih;
+ cx.fillStyle = '#102a20a0';
+ cx.beginPath(); cx.rect(0, 0, cv.width, cv.height); cx.rect(a, b, c, d); cx.fill('evenodd');
+ cx.strokeStyle = '#fff'; cx.lineWidth = 4; cx.strokeRect(a, b, c, d);
+ cx.setLineDash([9, 6]); cx.lineWidth = 2; cx.strokeStyle = '#2d6246'; cx.strokeRect(a, b, c, d); cx.setLineDash([]);
+ $('selection').textContent = w === iw && h === ih ? '整张图片' : w + ' × ' + h + ' 像素';
+ const base = lastBox || fullBox();
+ cropFields.forEach((input, i) => {
+   if (editedCropSize[i]) return;
+   const cm = repeat[i] * rect[i + 2] / base[i + 2];
+   input.value = scaleKnown[i] && validCm(cm) ? fmt(cm) : '';
+ });
+ $('applycrop').disabled = w < 2 || h < 2;
+ $('estimateCrop').disabled = w < 2 || h < 2;
 }
-$('crop').onclick=()=>{if(!originalArt)return;rect=lastBox?.slice()||[0,0,originalArt.naturalWidth,originalArt.naturalHeight];$('cropdialog').showModal();drawCrop();};
-$('cancel').onclick=()=>$('cropdialog').close();
-function pt(e){const b=cv.getBoundingClientRect();return [Math.max(0,Math.min(originalArt.naturalWidth,Math.round((e.clientX-b.left)/b.width*originalArt.naturalWidth))),Math.max(0,Math.min(originalArt.naturalHeight,Math.round((e.clientY-b.top)/b.height*originalArt.naturalHeight)))];}
-cv.onpointerdown=e=>{drag=pt(e);cv.setPointerCapture(e.pointerId);};
-cv.onpointermove=e=>{if(!drag)return;const p=pt(e);rect=[Math.min(p[0],drag[0]),Math.min(p[1],drag[1]),Math.abs(p[0]-drag[0]),Math.abs(p[1]-drag[1])];drawCrop();};
-cv.onpointerup=e=>{drag=null;};cv.onpointercancel=()=>{drag=null;};
-$('applycrop').onclick=async()=>{if(!rect||rect[2]<2||rect[3]<2)return;
- const seqNow=++artSeq;const temp=document.createElement('canvas');const ratio=Math.min(1,4096/Math.max(rect[2],rect[3]));temp.width=Math.max(1,Math.round(rect[2]*ratio));temp.height=Math.max(1,Math.round(rect[3]*ratio));temp.getContext('2d').drawImage(originalArt,...rect,0,0,temp.width,temp.height);
- const im=await imageOf(temp.toDataURL('image/png'));if(seqNow!==artSeq)return;lastBox=rect.slice();activeArt=im;printed=true;if($('lock').checked)repeat[1]=Math.min(300,Math.max(.5,repeat[0]*im.naturalHeight/im.naturalWidth));artUI();await apply();$('cropdialog').close();msg('已应用裁取的花回');
+
+function openCrop() {
+ if (!originalArt) return;
+ rect = (lastBox || fullBox()).slice();
+ editedCropSize = [false, false];
+ $('estimateCrop').hidden = scaleKnown.every(Boolean);
+ if (!dialog.open) dialog.showModal();
+ drawCrop();
+}
+$('crop').onclick = openCrop;
+$('cancel').onclick = () => dialog.close();
+dialog.onclose = () => { drag = null; };
+cropFields.forEach((input, i) => { input.oninput = () => { editedCropSize[i] = true; }; });
+$('wholeImage').onclick = () => { rect = fullBox(); drawCrop(); };
+function point(event) {
+ const box = cv.getBoundingClientRect();
+ return [Math.max(0, Math.min(originalArt.naturalWidth, Math.round((event.clientX - box.left) / box.width * originalArt.naturalWidth))),
+   Math.max(0, Math.min(originalArt.naturalHeight, Math.round((event.clientY - box.top) / box.height * originalArt.naturalHeight)))];
+}
+function selectTo(p) {
+ rect = [Math.min(p[0], drag[0]), Math.min(p[1], drag[1]), Math.abs(p[0] - drag[0]), Math.abs(p[1] - drag[1])];
+ drawCrop();
+}
+cv.onpointerdown = event => { if (!event.isPrimary) return; drag = point(event); cv.setPointerCapture(event.pointerId); };
+cv.onpointermove = event => { if (drag && event.isPrimary) selectTo(point(event)); };
+cv.onpointerup = event => {
+ if (!drag || !event.isPrimary) return;
+ const end = point(event);
+ if (end[0] !== drag[0] || end[1] !== drag[1]) selectTo(end);
+ drag = null;
 };
+cv.onpointercancel = () => { drag = null; };
+
+async function useCrop(measured) {
+ if (!rect || rect[2] < 2 || rect[3] < 2) return;
+ const chosen = rect.slice();
+ const base = originalArt;
+ const token = ++artSeq;
+ let im = base;
+ try {
+   if (chosen[2] !== base.naturalWidth || chosen[3] !== base.naturalHeight) {
+     const tile = document.createElement('canvas');
+     const factor = Math.min(1, 4096 / Math.max(chosen[2], chosen[3]));
+     tile.width = Math.max(1, Math.round(chosen[2] * factor));
+     tile.height = Math.max(1, Math.round(chosen[3] * factor));
+     tile.getContext('2d').drawImage(base, ...chosen, 0, 0, tile.width, tile.height);
+     im = await imageOf(tile.toDataURL('image/png'));
+   }
+   if (token !== artSeq || !dialog.open) return;
+   lastBox = chosen;
+   activeArt = im;
+   printed = true;
+   repeat = measured || estimateRepeat(chosen[2], chosen[3]);
+   scaleKnown = [!!measured, !!measured];
+   physicalRatio = measured ? measured[1] / measured[0] : chosen[3] / chosen[2];
+   $('lock').checked = Math.abs(repeat[1] / repeat[0] - physicalRatio) < 1e-6;
+   dialog.close();
+   artUI();
+   await apply();
+   if (token === artSeq) msg(measured ? '已按 ' + measured.join(' × ') + ' 厘米试花' : '已应用估算尺寸');
+ } catch (error) {
+   if (token === artSeq) msg(error.message || '花回读取失败，请重试');
+ }
+}
+$('cropForm').onsubmit = event => {
+ event.preventDefault();
+ const pair = cropFields.map(input => input.valueAsNumber);
+ if (pair.every(validCm)) useCrop(pair);
+};
+$('estimateCrop').onclick = () => useCrop(null);
 const lightControls = [
   { name: 'azimuth', input: $('lightAzimuth'), output: $('azimuthValue') },
   { name: 'elevation', input: $('lightElevation'), output: $('elevationValue') },
