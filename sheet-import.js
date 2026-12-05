@@ -16,7 +16,7 @@ export async function analyzeSheet(image, signal) {
   const {width,height,data:pixels} = context.getImageData(0,0,canvas.width,canvas.height);
   glyphBank ||= makeGlyphBank(document.createElement('canvas'));
   const result = await new Promise((resolve,reject) => {
-    const worker = new Worker(new URL('./sheet-worker.js?v=1',document.baseURI),{type:'module'});
+    const worker = new Worker(new URL('./sheet-worker.js?v=2',document.baseURI),{type:'module'});
     function finish(callback,value) {
       clearTimeout(timeout);
       signal.removeEventListener('abort',abort);

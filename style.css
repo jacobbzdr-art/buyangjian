@@ -32,3 +32,19 @@
 #useProportion { width: 100%; margin-bottom: 12px; padding: 8px; border: 1px solid #b8cabc; border-radius: 5px; color: var(--green); background: #f5f8f3; font-size: 14px; }
 #drop[aria-busy="true"] { border-color: #547660; }
 .crop-selection { flex-wrap: wrap; }
+.motif-density { border-top: 1px solid var(--line); margin: 4px 0 10px; padding-top: 13px; }
+.density-head, .density-slider, .density-foot { display: flex; align-items: center; gap: 10px; }
+.density-head, .density-foot { justify-content: space-between; }
+.density-head output { color: var(--green); font-size: 13px; font-variant-numeric: tabular-nums; }
+.density-slider { margin: 5px 0; color: var(--muted); font-size: 13px; }
+.density-slider input { min-width: 40px; flex: 1; height: 24px; margin: 0; accent-color: var(--green); }
+.density-foot { align-items: baseline; }
+.density-foot p { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.density-foot button { flex: none; font-size: 13px; }
+.density-foot button:disabled { cursor: default; }
+#proofDensity { display: block; width: 100%; height: 100%; }
+#proofDensity[hidden] { display: none; }
+@media (max-width: 680px) {
+  .workspace > .motif-density { order: 1; margin: 0; padding: 12px 16px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  .workspace > .motif-density .density-slider { margin: 2px 0; }
+}

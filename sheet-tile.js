@@ -290,6 +290,12 @@ export function extractRepeat(data,w,h,frame,frames=[frame],labels=[]) {
   if(!px||!py){avoid=areas;[px,py]=measure(avoid);}
   if(!px||!py)return null;
   const xr=fabricRange(data,w,h,frame,px,false,avoid,bg),yr=fabricRange(data,w,h,frame,py,true,avoid,bg);
+  // The first pixels touching the paper margin can be blended with its colour during JPEG resampling.
+  for (const [range, extent, repeat] of [[xr,w,px],[yr,h,py]]) {
+    const start = range[0] + (range[0] > 0 ? 2 : 0);
+    const end = range[1] - (range[1] < extent ? 2 : 0);
+    if (end - start >= Math.round(repeat)) { range[0] = start; range[1] = end; }
+  }
   protectPrintedInk(data,mask,areas,w,h,xr,yr,px,py);
   const tw=Math.round(px),th=Math.round(py);
   if(xr[1]-xr[0]<tw||yr[1]-yr[0]<th)return null;

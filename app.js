@@ -1,3 +1,4 @@
+import {createDensityControl} from './density-control.js';
 import {estimateRepeat, readRepeatCm, validCm} from './fabric-scale.js';
 import {RobeViewer} from './viewer.js?v=2';
 const $=id=>document.getElementById(id);
@@ -24,6 +25,25 @@ function status(str){$('load').textContent=str;$('load').hidden=!str;}
 function press(el,yes){el.classList.toggle('active',yes);el.setAttribute('aria-pressed',String(yes));}
 function fmt(n){return Number(n.toFixed(3)).toString();}
 function imageOf(url){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error('图片读取失败，请使用 PNG、JPG 或 WebP。'));im.src=url;});}
+let materialUpdate = Promise.resolve();
+const density = createDensityControl(() => {
+ scaleUI();
+ apply().catch(error => msg(error.message));
+});
+
+function drawDensityProof(dims, known) {
+ const canvas = $('proofDensity');
+ const tile = density.adjustedArt;
+ canvas.hidden = !tile || !known;
+ if (canvas.hidden || !$('fabricProof').open) return;
+ const ctx = canvas.getContext('2d');
+ const sx = canvas.width * dims[0] / (40 * tile.width);
+ const sy = canvas.height * dims[1] / (40 * tile.height);
+ ctx.setTransform(sx,0,0,sy,0,0);
+ ctx.fillStyle = ctx.createPattern(tile,'repeat');
+ ctx.fillRect(0,0,canvas.width / sx,canvas.height / sy);
+}
+$('fabricProof').addEventListener('toggle', () => drawDensityProof(density.effectiveRepeat(repeat), scaleKnown.every(Boolean)));
 function scaleUI() {
  const known = scaleKnown.every(Boolean);
  $('sizeState').textContent = known ? (sheetInfo?.autoApplied ? '自动识别' : '已设花回') : '尺寸待确认';
@@ -32,9 +52,12 @@ function scaleUI() {
    ? '宽和高对应整组花纹重复一次的距离。'
    : '现在按估算尺寸显示。点「设置花回」，按花稿大框填写宽和高。';
  $('fabricProof').hidden = !known;
+ const dims = density.effectiveRepeat(repeat);
+ density.setView(repeat, known, printed);
  const proof = $('proofTile');
  proof.style.backgroundImage = activeArt ? 'url("' + activeArt.src + '")' : 'none';
- proof.style.backgroundSize = (100 * repeat[0] / 40) + '% ' + (100 * repeat[1] / 40) + '%';
+ proof.style.backgroundSize = (100 * dims[0] / 40) + '% ' + (100 * dims[1] / 40) + '%';
+ drawDensityProof(dims, known);
 }
 
 function artUI() {
@@ -50,7 +73,11 @@ function artUI() {
  scaleUI();
 }
 function chosenView(v){view=v;press($('front'),v==='front');press($('back'),v==='back');}
-async function apply(){if(viewer)await viewer.setPattern(printed?activeArt:null,repeat[0],repeat[1]);}
+function apply() {
+ const tile = printed ? density.adjustedArt || activeArt : null;
+ materialUpdate = viewer ? viewer.setPattern(tile, ...density.effectiveRepeat(repeat)) : Promise.resolve();
+ return materialUpdate;
+}
 function renderCards(){
  const wrap=$('models');
  for(const model of catalogue){
@@ -97,6 +124,7 @@ async function setArt(im, name, local, url = null, measured = null, detected = n
  physicalRatio = supplied ? repeat[1] / repeat[0] : sizeImage.naturalHeight / sizeImage.naturalWidth;
  $('lock').checked = Math.abs(repeat[1] / repeat[0] - physicalRatio) < 1e-6;
  if ($('cropdialog').open) $('cropdialog').close();
+ density.prepare(supplied ? activeArt : null, !!sheetInfo?.tile && activeArt === sheetInfo.tile);
  artUI();
  await apply();
 }
@@ -126,7 +154,7 @@ async function upload(file) {
    const [im, named] = await Promise.all([imageOf(url), readRepeatCm(file)]);
    if (token !== artSeq) return;
    try {
-     const {analyzeSheet} = await import('./sheet-import.js');
+     const {analyzeSheet} = await import('./sheet-import.js?v=2');
      result = await analyzeSheet(im, controller.signal);
    } catch (error) {
      if (controller.signal.aborted) return;
@@ -181,7 +209,8 @@ function changeDim(index, onBlur) {
    if ($('lock').checked) scaleKnown = [true, true];
  }
  repeat = dims;
- viewer?.setRepeat(...repeat);
+ if (activeArt && !density.source && scaleKnown.every(Boolean)) density.prepare(activeArt, !!sheetInfo?.tile && activeArt === sheetInfo.tile);
+ viewer?.setRepeat(...density.effectiveRepeat(repeat));
  if (onBlur) el.value = fmt(n);
  scaleUI();
  msg('');
@@ -200,7 +229,7 @@ $('print').onclick=()=>mode(true);$('plain').onclick=()=>mode(false);$('example'
 for(const side of ['front','back'])$(side).onclick=()=>{if(ready){viewer.setView(side);chosenView(side);}};
 $('reset').onclick=()=>{if(ready){viewer.resetView();chosenView('front');}};
 $('robe').addEventListener('robe-view',e=>chosenView(e.detail.view==='orbit'?'free':e.detail.view));
-$('save').onclick=()=>{if(!ready)return;try{const link=document.createElement('a');link.download=current.name+'-'+(printed?artTitle:'素色')+'-'+({front:'正面',back:'背面',free:'旋转视图'}[view])+'.png';link.href=viewer.png();link.click();msg('预览图已导出');}catch(e){msg('预览图导出失败，请重试。');}};
+$('save').onclick=async()=>{if(!ready)return;try{await density.whenSettled();await materialUpdate;if(!ready)return;const link=document.createElement('a');link.download=current.name+'-'+(printed?artTitle:'素色')+(printed && density.percent!==100?'-密度'+density.percent+'%':'')+'-'+({front:'正面',back:'背面',free:'旋转视图'}[view])+'.png';link.href=viewer.png();link.click();msg('预览图已导出');}catch(e){msg('预览图导出失败，请重试。');}};
 const cv = $('cropview');
 const cx = cv.getContext('2d');
 const dialog = $('cropdialog');
@@ -336,6 +365,7 @@ async function useCrop(measured) {
    physicalRatio = measured ? measured[1] / measured[0] : chosen[3] / chosen[2];
    $('lock').checked = Math.abs(repeat[1] / repeat[0] - physicalRatio) < 1e-6;
    dialog.close();
+   density.prepare(activeArt, !!sheetInfo?.tile && activeArt === sheetInfo.tile);
    artUI();
    await apply();
    if (token === artSeq) msg(measured ? '已按 ' + measured.join(' × ') + ' 厘米试花' : '已应用估算尺寸');
