@@ -2,6 +2,8 @@ import * as THREE from './vendor/build/three.module.js';
 import { GLTFLoader } from './vendor/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from './vendor/examples/jsm/controls/OrbitControls.js';
 import { downloadModel } from './model-download.js';
+import { DRACOLoader } from './vendor/examples/jsm/loaders/DRACOLoader.js';
+import { hasWebModel, loadWebModel } from './web-model.js';
 
 const PRINT_MATERIAL = /^PRINT(?:$|[._\s-])/i;
 const STUDIO = 0xf7f7f4;
@@ -63,6 +65,45 @@ function releaseModel(model) {
     texture.dispose();
   });
   images.forEach(image => image?.close?.());
+}
+
+// A browser may silently stall a worker, a decoder fetch, or even its Cache Storage API.
+// Use a job-local decoder so abandoning an old garment cannot terminate the next garment.
+async function loadPackedScene(id, base, signal, onProgress) {
+  if (signal.aborted) throw signal.reason;
+  const controller = new AbortController();
+  const draco = new DRACOLoader().setDecoderPath(new URL('./vendor/draco/', document.baseURI).href).setWorkerLimit(2);
+  let timer;
+  function activity() {
+    if (controller.signal.aborted) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(), 20000);
+  }
+  const cancel = () => controller.abort();
+  const stopped = new Promise((_, reject) => {
+    controller.signal.addEventListener('abort', () => reject(controller.signal.reason), {once:true});
+  });
+  signal.addEventListener('abort', cancel, {once:true});
+  activity();
+  const decode = async () => {
+    const packed = await loadWebModel(id, controller.signal, onProgress, activity);
+    if (controller.signal.aborted) throw controller.signal.reason;
+    activity();
+    const gltf = await new GLTFLoader().setDRACOLoader(draco).parseAsync(packed, base);
+    if (controller.signal.aborted) {
+      releaseModel(collectModel(gltf.scene));
+      throw controller.signal.reason;
+    }
+    return gltf;
+  };
+  try {
+    return await Promise.race([decode(), stopped]);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', cancel);
+    controller.abort();
+    draco.dispose();
+  }
 }
 
 async function decodePattern(source) {
@@ -237,10 +278,22 @@ export class RobeViewer {
     let pending;
     try {
       const address = new URL(url, document.baseURI);
-      const binary = await downloadModel(address, signal, downloadOptions);
-      if (version !== this.modelVersion) return false;
       const base = ['blob:', 'data:'].includes(address.protocol) ? document.baseURI : new URL('.', address).href;
-      const gltf = await new GLTFLoader().parseAsync(binary, base);
+      let gltf;
+      if (hasWebModel(downloadOptions?.id)) {
+        try {
+          gltf = await loadPackedScene(downloadOptions.id, base, signal, downloadOptions.onProgress);
+        } catch {
+          if (signal.aborted) return false;
+          // A CDN, storage policy or WASM worker can fail independently of the ordinary GLB.
+          downloadOptions.onProgress?.(0, downloadOptions.bytes);
+        }
+      }
+      if (!gltf) {
+        const binary = await downloadModel(address, signal, downloadOptions);
+        if (version !== this.modelVersion) return false;
+        gltf = await new GLTFLoader().parseAsync(binary, base);
+      }
       pending = collectModel(gltf.scene);
       if (version !== this.modelVersion) {
         releaseModel(pending);

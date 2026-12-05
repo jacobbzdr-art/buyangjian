@@ -1,22 +1,20 @@
 import {createDensityControl} from './density-control.js';
 import {estimateRepeat, readRepeatCm, validCm} from './fabric-scale.js';
-import {RobeViewer} from './viewer.js?v=2';
+import webModels from './web/models.json' with { type: 'json' };
 const $=id=>document.getElementById(id);
 const catalogue=[
   {
-    id: 'pmk-long', name: '青果领长睡袍', short: '青果领长款',
-    bytes: 4116156, sha256: 'de338619110deae55b2cfc7d319e2ef9779a2706875707efad672b7f57bc33f7'
+    id: 'pmk-long', name: '青果领长睡袍', short: '青果领长款'
   },
   {
-    id: 'pmk-short', name: '青果领短睡袍', short: '青果领短款',
-    bytes: 5323432, sha256: 'a5e4922147377b82491e7e47b036c5d23d161555fafd808b29d512ceab23109e'
+    id: 'pmk-short', name: '青果领短睡袍', short: '青果领短款'
   },
   {
-    id: 'hood-long', name: 'AW25 带帽长睡袍', short: 'AW25 带帽长款',
-    bytes: 4852484, sha256: 'b92ce319457c76752ae23ef36e38bb29c0a6d9ad48b52d829f90c1a1b8cf20fa'
+    id: 'hood-long', name: 'AW25 带帽长睡袍', short: 'AW25 带帽长款'
   }
 ];
-const initialImage='./artwork/pastel-friends.png';
+const initialImage='./artwork/pastel-friends.webp';
+const firstLook = $('firstLook');
 let viewer, current=null, ready=false, printed=true, activeArt=null, originalArt=null, artTitle='',custom=false,objectURL=null,seq=0,artSeq=0,lastBox=null, view='front',repeat=[40,21.3];
 let pendingAnalysis = null, sheetInfo = null;
 let scaleKnown = [true, true], physicalRatio = 21.3 / 40;
@@ -87,13 +85,15 @@ function renderCards(){
  }
 }
 async function choose(model, patternReady){
- if(!viewer)return;if(current===model&&ready)return;
+ if(current===model&&ready)return;
  const token=++seq;current=model;ready=false;$('save').disabled=true;status('正在打开'+model.name+'…');
+ if (model !== catalogue[0]) firstLook.hidden = true;
  $('modelName').textContent=model.name;
  document.querySelectorAll('.modelcard').forEach(b=>{const on=b.dataset.model===model.id;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on));});
+ if(!viewer)return;
  try{
   await viewer.loadModel('./models/' + model.id + '.glb', {
-    bytes: model.bytes, sha256: model.sha256,
+    id: model.id, ...webModels[model.id].original,
     onProgress(loaded, total) {
       if (token === seq) status('正在打开' + model.name + '… ' + Math.floor(loaded * 100 / total) + '%');
     }
@@ -102,10 +102,11 @@ async function choose(model, patternReady){
   await patternReady;
   if (token !== seq) return;
   await apply();if(token!==seq)return;
-  viewer.setView('front');chosenView('front');ready=true;$('save').disabled=false;status('');
+  viewer.setView('front');chosenView('front');ready=true;$('save').disabled=false;firstLook.hidden=true;status('');
  }catch(e){if(token===seq){ready=false;status('模型打开失败，点击下方款式重试。');msg(e.message||'读取模型失败');}}
 }
 async function setArt(im, name, local, url = null, measured = null, detected = null) {
+ if (local) firstLook.hidden = true;
  if (sheetInfo?.tileURL) URL.revokeObjectURL(sheetInfo.tileURL);
  sheetInfo = detected;
  if (sheetInfo) sheetInfo.autoApplied = sheetInfo.kind === 'ready';
@@ -184,7 +185,7 @@ async function preset(){
  stopAnalysis();
  const token=++artSeq;try{const im=await imageOf(initialImage);if(token!==artSeq)return;await setArt(im,'四色小人',false);if(token===artSeq)msg('');}catch(e){msg(e.message);}
 }
-function mode(on){printed=on;artUI();apply().catch(e=>msg(e.message));}
+function mode(on){printed=on;if(!on)firstLook.hidden=true;artUI();apply().catch(e=>msg(e.message));}
 function changeDim(index, onBlur) {
  const el = $(index === 0 ? 'w' : 'h');
  const n = el.valueAsNumber;
@@ -414,9 +415,12 @@ $('lightReset').addEventListener('click', () => {
   if (viewer) { viewer.resetKeyLight(); showLighting(); }
 });
 renderCards();
+const initialPatternReady = preset();
+choose(catalogue[0]);
 try{
+ const {RobeViewer} = await import('./viewer.js');
  viewer = new RobeViewer($('robe'));
  showLighting();
- await choose(catalogue[0], preset());
+ await choose(current, initialPatternReady);
 }
 catch(e){status('三维预览未能启动，请用支持 WebGL 的浏览器打开。');msg(e.message||'图形渲染初始化失败');}
