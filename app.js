@@ -1,18 +1,8 @@
+import { catalogue } from './catalogue.js';
 import {createDensityControl} from './density-control.js';
 import {estimateRepeat, readRepeatCm, validCm} from './fabric-scale.js';
 import webModels from './web/models.json' with { type: 'json' };
 const $=id=>document.getElementById(id);
-const catalogue=[
-  {
-    id: 'pmk-long', name: '青果领长睡袍', short: '青果领长款'
-  },
-  {
-    id: 'pmk-short', name: '青果领短睡袍', short: '青果领短款'
-  },
-  {
-    id: 'hood-long', name: 'AW25 带帽长睡袍', short: 'AW25 带帽长款'
-  }
-];
 const initialImage='./artwork/pastel-friends.webp';
 const firstLook = $('firstLook');
 let viewer, current=null, ready=false, printed=true, activeArt=null, originalArt=null, artTitle='',custom=false,objectURL=null,seq=0,artSeq=0,lastBox=null, view='front',repeat=[40,21.3];
@@ -76,12 +66,31 @@ function apply() {
  materialUpdate = viewer ? viewer.setPattern(tile, ...density.effectiveRepeat(repeat)) : Promise.resolve();
  return materialUpdate;
 }
-function renderCards(){
- const wrap=$('models');
- for(const model of catalogue){
-  const btn=document.createElement('button');btn.type='button';btn.className='modelcard';btn.dataset.model=model.id;btn.setAttribute('aria-pressed','false');
-  const img=new Image();img.src='./thumbs/'+model.id+'.webp';img.alt='';const text=document.createElement('span'),name=document.createElement('strong');name.textContent=model.short;text.append(name);btn.append(img,text);
-  btn.addEventListener('click',()=>choose(model));wrap.append(btn);
+function renderCards() {
+ const wrap = $('models');
+ for (const model of catalogue) {
+   const button = document.createElement('button');
+   button.type = 'button';
+   button.className = 'modelcard';
+   button.dataset.model = model.id;
+   button.setAttribute('aria-pressed', 'false');
+   const image = new Image();
+   image.alt = '';
+   image.fetchPriority = 'low';
+   image.src = './thumbs/' + model.id + '.webp';
+   const label = document.createElement('span');
+   const name = document.createElement('strong');
+   name.textContent = model.short || model.name;
+   label.append(name);
+   button.append(image, label);
+   button.addEventListener('click', () => {
+     choose(model);
+     const stage = $('stage');
+     if (stage.getBoundingClientRect().top < -20) {
+       stage.scrollIntoView({ block: 'start' });
+     }
+   });
+   wrap.append(button);
  }
 }
 async function choose(model, patternReady){

@@ -191,7 +191,7 @@ export class RobeViewer {
     this.view = 'front';
     this.frame = 0;
     this.disposed = false;
-    this.setStatus('empty', '请选择睡袍款式。');
+    this.setStatus('empty', '请选择成衣款式。');
     this.onChange = () => this.requestRender();
     this.onControlsEnd = () => {
       const direction = this.camera.position.clone().sub(this.controls.target).normalize();
@@ -274,7 +274,7 @@ export class RobeViewer {
     this.controller?.abort();
     this.controller = new AbortController();
     const signal = this.controller.signal;
-    this.setStatus('loading', '正在加载睡袍模型…');
+    this.setStatus('loading', '正在加载成衣模型…');
     let pending;
     try {
       const address = new URL(url, document.baseURI);
@@ -317,7 +317,7 @@ export class RobeViewer {
     } catch (error) {
       releaseModel(pending);
       if (version !== this.modelVersion) return false;
-      this.setStatus('error', error.message || '睡袍模型加载失败。');
+      this.setStatus('error', error.message || '成衣模型加载失败。');
       throw error;
     }
   }
@@ -414,7 +414,7 @@ export class RobeViewer {
   }
 
   png() {
-    if (!this.model || this.disposed) throw new Error('请先加载睡袍模型。');
+    if (!this.model || this.disposed) throw new Error('请先加载成衣模型。');
     const before = this.scene.background;
     const priorRatio = this.renderer.getPixelRatio();
     const targetRatio = Math.max(priorRatio, Math.min(3, 1400 / Math.max(1, this.canvas.clientHeight),

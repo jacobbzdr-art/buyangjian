@@ -6,6 +6,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { KHRDracoMeshCompression } from '@gltf-transform/extensions';
 import draco from 'draco3dgltf';
 import { build } from 'esbuild';
+import { catalogue } from '../catalogue.js';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const web = join(root, 'web');
@@ -18,7 +19,7 @@ const io = new NodeIO().registerExtensions([KHRDracoMeshCompression]).registerDe
 });
 const models = {};
 const outputs = new Set(['models.json']);
-for (const id of ['pmk-long', 'pmk-short', 'hood-long']) {
+for (const { id } of catalogue) {
   const originalFile = join(root, 'models', id + '.glb');
   const original = await readFile(originalFile);
   const doc = await io.read(originalFile);
@@ -88,7 +89,7 @@ html = html.replace(posterRef, (_,start) => start + 'data:image/webp;base64,' + 
 html = html.replace(entryRef, (_,start) => start + './' + entry + '"');
 await writeFile(htmlPath, html);
 for (const old of await readdir(web)) {
-  const generated = /^(?:(?:pmk-long|pmk-short|hood-long)-\d+-[0-9a-f]{12}\.bin|[\w-]+-[A-Z0-9]{8}\.js|studio\.js)$/;
+  const generated = /^(?:[a-z0-9-]+-\d+-[0-9a-f]{12}\.bin|[\w-]+-[A-Z0-9]{8}\.js|studio\.js)$/;
   if (generated.test(old) && !outputs.has(old)) await unlink(join(web, old));
 }
 console.log(Object.fromEntries(Object.entries(models).map(([id, data]) => [id, data.bytes])));
