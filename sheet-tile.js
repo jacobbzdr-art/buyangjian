@@ -273,6 +273,64 @@ function protectPrintedInk(data,mask,areas,w,h,xr,yr,px,py) {
 }
 
 
+// If no neighbouring copy can restore the artwork, keep the measured scale.
+// Use the inside of the border, extending its edge pixels into the narrow rim.
+// A repaired preview is never reported as a verified seamless repeat.
+export function previewInsideFrame(data, width, height, frame, frames) {
+  const w = Math.round(frame.w), h = Math.round(frame.h);
+  const left = Math.round(frame.x), top = Math.round(frame.y);
+  const inset = Math.min(Math.max(5, frame.stroke + 2), Math.floor(Math.min(w,h) / 5));
+  const pixels = new Uint8ClampedArray(w * h * 4);
+  const nested = frames.filter(box => box.x > frame.x && box.y > frame.y &&
+    box.x + box.w < frame.x + frame.w && box.y + box.h < frame.y + frame.h);
+  const ink = nested.length ? inkMask(data, frame.ink, 45) : null;
+  const areas = nested.length ? annotationAreas(width, height, nested, []) : null;
+  // Smaller motif dimensions can sit outside their own box. Limit any
+  // inpainting to nearby ink of the frame colour, never a whole motif.
+  for (const box of nested) {
+    const pad = Math.ceil(Math.min(box.w, box.h) * .36);
+    const x0 = Math.max(0, Math.floor(box.x) - pad);
+    const x1 = Math.min(width, Math.ceil(box.x + box.w) + pad);
+    const y0 = Math.max(0, Math.floor(box.y) - pad);
+    const y1 = Math.min(height, Math.ceil(box.y + box.h) + pad);
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        if (x < box.x || x > box.x + box.w || y < box.y || y > box.y + box.h) {
+          areas[y * width + x] = 1;
+        }
+      }
+    }
+  }
+  const masked = nested.length ? new Uint8Array(w * h) : null;
+  for (let y = 0; y < h; y++) {
+    const sy = top + Math.max(inset, Math.min(h - 1 - inset, y));
+    for (let x = 0; x < w; x++) {
+      const sx = left + Math.max(inset, Math.min(w - 1 - inset, x));
+      const src = sy * width + sx;
+      const dst = y * w + x;
+      pixels.set(data.subarray(4 * src, 4 * src + 4), 4 * dst);
+      if (masked) masked[dst] = areas[src] && ink[src];
+    }
+  }
+  // Fill thin strokes from the nearest unmarked pixel inside the selection.
+  if (masked?.includes(1)) {
+    const missing = dilate(masked, w, h, 1);
+    const queue = new Int32Array(w * h);
+    let count = 0;
+    for (let k = 0; k < missing.length; k++) if (!missing[k]) queue[count++] = k;
+    for (let i = 0; i < count; i++) {
+      const k = queue[i], x = k % w;
+      for (const q of [x ? k - 1 : -1, x + 1 < w ? k + 1 : -1, k - w, k + w]) {
+        if (!missing[q]) continue;
+        pixels.set(pixels.subarray(k * 4, k * 4 + 4), q * 4);
+        missing[q] = 0;
+        queue[count++] = q;
+      }
+    }
+  }
+  return { pixels, width: w, height: h, period: [frame.w, frame.h] };
+}
+
 export function extractRepeat(data,w,h,frame,frames=[frame],labels=[]) {
   const areas=annotationAreas(w,h,frames,labels);
   const raw=inkMask(data,frame.ink,34);

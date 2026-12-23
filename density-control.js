@@ -1,12 +1,8 @@
 // Motif spacing operates on a copy of the clean, calibrated repeat. The original
 // image stays available for exact reset, crop review and physical calibration.
-export function createDensityControl(onTextureChange) {
-  const input = document.getElementById('density');
-  const output = document.getElementById('densityValue');
-  const reset = document.getElementById('densityReset');
-  const hint = document.getElementById('densityHint');
+export function placeDensityControl() {
   // Keep the robe and the control in view together on narrow screens.
-  const section = input.closest('.motif-density');
+  const section = document.querySelector('.motif-density');
   const mobile = window.matchMedia('(max-width:680px)');
   function placeControl() {
     if (mobile.matches) document.getElementById('stage').after(section);
@@ -14,6 +10,13 @@ export function createDensityControl(onTextureChange) {
   }
   placeControl();
   mobile.addEventListener('change', placeControl);
+}
+
+export function createDensityControl(onTextureChange, isActive = () => true) {
+  const input = document.getElementById('density');
+  const output = document.getElementById('densityValue');
+  const reset = document.getElementById('densityReset');
+  const hint = document.getElementById('densityHint');
   const canvas = document.createElement('canvas');
   let source = null, worker = null, phase = 'empty', errorText = '';
   let requested = 100, displayed = 100, computing = false, printed = true;
@@ -26,6 +29,7 @@ export function createDensityControl(onTextureChange) {
     return [pair[0] * canvas.width / baseWidth, pair[1] * canvas.height / baseHeight];
   }
   function controls() {
+    if (!isActive()) return;
     input.min = min;
     input.max = max;
     input.value = requested;
@@ -78,14 +82,13 @@ export function createDensityControl(onTextureChange) {
     resolveWaiting();
     pump();
   }
-  input.addEventListener('input', () => select(input.valueAsNumber));
-  reset.addEventListener('click', () => select(100));
 
-  function prepare(image, fromSheet = false) {
+  function prepare(image, fromSheet = false, initialPercent = 100) {
     stop();
     requested = displayed = 100;
     resolveWaiting();
     source = image;
+    if (image) requested = initialPercent;
     phase = image ? 'loading' : 'empty';
     min = 50; max = 200;
     controls();
@@ -108,6 +111,7 @@ export function createDensityControl(onTextureChange) {
           min = Math.max(50, Math.ceil(100 * (100 / data.maxPercent) ** 2));
           max = Math.min(200, Math.floor(100 * (100 / data.minPercent) ** 2));
           phase = 'ready';
+          if (initialPercent !== 100) select(initialPercent);
         } else if (data.type === 'rendered') {
           computing = false;
           if (data.density === requested && requested !== 100) {
@@ -131,7 +135,8 @@ export function createDensityControl(onTextureChange) {
     }
   }
   return {
-    prepare, effectiveRepeat,
+    prepare, effectiveRepeat, select,
+    get requestedPercent() { return requested; },
     get source() { return source; },
     get adjustedArt() { return displayed === 100 ? null : canvas; },
     get percent() { return displayed; },

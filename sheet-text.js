@@ -93,6 +93,13 @@ function findValues(boxes, mask, stride, frame, bank, turn) {
   function glyph(p) {
     return p.recognition ||= readGlyph(descriptor(mask,stride,p.source,turn),bank);
   }
+  // The lower dot of a W: or H: prefix sits on the same baseline as a
+  // decimal point. Only a second dot directly above it makes it a separator.
+  function isColon(dot, size) {
+    return parts.some(upper => upper.h < size * .32 && upper.w < size * .35 &&
+      Math.abs(upper.x + upper.w / 2 - dot.x - dot.w / 2) <= Math.max(1, size * .09) &&
+      dot.y - upper.y > size * .32 && dot.y - upper.y < size * .88);
+  }
   const lines=[];
   for (const start of parts) {
     if (start.h<7 || start.w<2 || start.w>start.h*1.3) continue;
@@ -101,7 +108,8 @@ function findValues(boxes, mask, stride, frame, bank, turn) {
     const baseline=start.y+start.h, size=start.h;
     if(parts.some(p=>p!==start && p.x+p.w<=start.x+1 && start.x-p.x-p.w<size*.46 &&
       Math.abs(p.y+p.h-baseline)<=Math.max(2,.15*size) &&
-      ((p.h>=size*.75 && p.h<=size*1.2 && /\d/.test(glyph(p).letter)) || (p.h<size*.32 && p.w<size*.35))))continue;
+      ((p.h>=size*.75 && p.h<=size*1.2 && /\d/.test(glyph(p).letter)) ||
+       (p.h<size*.32 && p.w<size*.35 && !isColon(p,size)))))continue;
     const candidates=parts.filter(p=>p.x>=start.x && p.x<start.x+10*size &&
       Math.abs(p.y+p.h-baseline)<=Math.max(2.2,.19*size) && p.h<=1.23*size &&
       (p.h>=size*.45 || (p.h<=size*.32 && p.w<=size*.36)));
@@ -110,6 +118,7 @@ function findValues(boxes, mask, stride, frame, bank, turn) {
       if (p.x < end-1) continue;
       if (p.x-end>size*.78 || word.length>10) break;
       if(/[cm]$/.test(word) && p.h<=size*.32)continue;
+      if (p.h <= size*.32 && isColon(p,size)) break;
       const item=p.h<=size*.32 ? {letter:'.',cost:0,margin:1} : glyph(p);
       word+=item.letter;end=p.x+p.w;
       cost+=item.cost;worst=Math.max(worst,item.cost);

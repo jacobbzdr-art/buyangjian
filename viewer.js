@@ -31,6 +31,7 @@ function collectModel(root) {
   const materials = new Set();
   const textures = new Set();
   const printable = new Map();
+  const trouserMaterials = new Map();
   let missingUV = false;
 
   root.traverse(node => {
@@ -38,6 +39,17 @@ function collectModel(root) {
     geometry.add(node.geometry);
     node.castShadow = true;
     node.receiveShadow = true;
+    // The Style3D exports share PRINT across all panels. The trouser legs
+    // and ankle cuffs need their own material, including mirrored panels.
+    const trousers = /^(前裤片|后裤片|脚口)/.test(node.name);
+    if (trousers) {
+      const split = material => {
+        if (!PRINT_MATERIAL.test(material.name)) return material;
+        if (!trouserMaterials.has(material)) trouserMaterials.set(material, material.clone());
+        return trouserMaterials.get(material);
+      };
+      node.material = Array.isArray(node.material) ? node.material.map(split) : split(node.material);
+    }
     for (const material of [].concat(node.material)) {
       materials.add(material);
       for (const slot of Object.values(material)) {
@@ -46,12 +58,12 @@ function collectModel(root) {
       if (!PRINT_MATERIAL.test(material.name)) continue;
       if (!node.geometry.getAttribute('uv')) missingUV = true;
       if (!printable.has(material)) {
-        printable.set(material, { map: material.map, color: material.color.clone() });
+        printable.set(material, { trousers, map: material.map, color: material.color.clone() });
       }
     }
   });
 
-  return { root, geometry, materials, textures, printable, missingUV };
+  return { root, geometry, materials, textures, printable, missingUV, separates: trouserMaterials.size > 0 };
 }
 
 function releaseModel(model) {
@@ -181,7 +193,7 @@ export class RobeViewer {
     this.key.shadow.bias = -0.00012;
 
     this.model = null;
-    this.texture = null;
+    this.fabrics = [];
     this.repeat = [40, 21.3];
     this.repeatVersion = 0;
     this.modelVersion = 0;
@@ -335,33 +347,77 @@ export class RobeViewer {
       throw error;
     }
     if (version !== this.patternVersion) return false;
-    const next = image ? makeTexture(image, this.renderer) : null;
-    const previous = this.texture;
-    this.texture = next;
-    if (repeatVersion === this.repeatVersion) this.repeat = dimensions;
+    const repeat = repeatVersion === this.repeatVersion ? dimensions : this.repeat;
+    this.setFabrics({ image, repeat });
+    return true;
+  }
+
+  get hasSeparates() {
+    return Boolean(this.model?.separates);
+  }
+
+  // Accept already decoded artwork from the fabric controls. Separate texture
+  // instances keep the physical repeat independent, even for the same source.
+  setFabrics(top, bottom = null) {
+    if (this.disposed) throw new Error('预览器已关闭。');
+    ++this.patternVersion;
+    const layers = bottom ? [top, bottom] : [top];
+    const next = [];
+    const created = [];
+    try {
+      for (const { image, repeat, color, density } of layers) {
+        const previous = this.fabrics[next.length];
+        const dims = checkedRepeat(...repeat);
+        let texture = null;
+        if (image) {
+          if (previous?.image === image && previous.density === density) {
+            texture = previous.texture;
+          } else {
+            texture = makeTexture(image, this.renderer);
+            created.push(texture);
+          }
+        }
+        next.push({ image, texture, repeat: dims, color, density });
+      }
+    } catch (error) {
+      created.forEach(texture => texture.dispose());
+      throw error;
+    }
+    this.fabrics.forEach((layer, i) => {
+      if (layer.texture !== next[i]?.texture) layer.texture?.dispose();
+    });
+    this.fabrics = next;
+    this.repeat = next[0].repeat;
     this.updateRepeat();
     this.applyPattern();
-    previous?.dispose();
-    return true;
   }
 
   setRepeat(widthCm, heightCm) {
     this.repeat = checkedRepeat(widthCm, heightCm);
     ++this.repeatVersion;
+    for (const layer of this.fabrics) layer.repeat = this.repeat;
     this.updateRepeat();
     this.requestRender();
   }
 
   updateRepeat() {
-    // Each unit along UV0 is one metre of the original flat cutting pattern.
-    this.texture?.repeat.set(100 / this.repeat[0], 100 / this.repeat[1]);
+    // One UV unit is a metre on the flat paper pattern.
+    for (const {texture, repeat} of this.fabrics) {
+      texture?.repeat.set(100 / repeat[0], 100 / repeat[1]);
+    }
   }
 
   applyPattern() {
     this.model?.printable.forEach((original, material) => {
-      material.map = this.texture ?? original.map;
-      material.color.copy(this.texture ? WHITE : original.color);
-      material.needsUpdate = true;
+      const layer = original.trousers && this.fabrics[1] || this.fabrics[0];
+      const map = layer?.texture ?? original.map;
+      if (material.map !== map) {
+        material.map = map;
+        material.needsUpdate = true;
+      }
+      if (layer?.texture) material.color.copy(WHITE);
+      else if (layer?.color) material.color.set(layer.color);
+      else material.color.copy(original.color);
     });
     this.requestRender();
   }
@@ -445,7 +501,7 @@ export class RobeViewer {
     cancelAnimationFrame(this.frame);
     releaseModel(this.model);
     this.model = null;
-    this.texture?.dispose();
+    this.fabrics.forEach(layer => layer.texture?.dispose());
     this.key.shadow.dispose();
     this.renderer.dispose();
   }

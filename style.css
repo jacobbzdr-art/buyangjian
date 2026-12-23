@@ -55,3 +55,55 @@
   .workspace > .motif-density { order: 1; margin: 0; padding: 12px 16px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
   .workspace > .motif-density .density-slider { margin: 2px 0; }
 }
+
+#piecePicker {
+  display: flex;
+  gap: 4px;
+  margin: -4px 0 16px;
+  padding: 4px;
+  background: #eff2ed;
+  border-radius: 7px;
+}
+#piecePicker button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 6px;
+  min-height: 38px;
+  padding: 4px;
+  font-size: 14px;
+  color: #405448;
+  border-radius: 5px;
+}
+#piecePicker button[aria-pressed="true"] { background: var(--green); color: #fff; font-weight: 600; }
+#piecePicker span {
+  width: 19px;
+  height: 19px;
+  border: 1px solid rgb(130 140 130 / .48);
+  border-radius: 4px;
+  background-size: cover;
+  background-position: center;
+}
+#piecePicker[hidden], #solidSettings[hidden], #printSettings[hidden],
+.motif-density[hidden], #example[hidden] { display: none; }
+#solidSettings { margin-bottom: 16px; }
+.color-line { display: flex; gap: 10px; align-items: center; font-size: 14px; }
+.color-line label { margin-right: auto; }
+.color-line input { height: 42px; padding: 4px; border: 1px solid #bccabe; border-radius: 6px; background: #fff; color: inherit; }
+#fabricColor { width: 52px; cursor: pointer; }
+#fabricColor::-webkit-color-swatch-wrapper { padding: 0; }
+#fabricColor::-webkit-color-swatch { border: 1px solid #d8e0db; border-radius: 3px; }
+#colorCode { width: 94px; font-size: 16px; text-align: center; }
+#palette { display: grid; grid-template-columns: repeat(5, 1fr); gap: 9px; margin-top: 16px; }
+#palette button { height: 40px; border: 1px solid rgb(24 52 36 / .18); border-radius: 6px; }
+#palette button[aria-pressed="true"] { outline: 2px solid var(--green); outline-offset: 2px; }
+#palette button:focus-visible, #piecePicker button:focus-visible { outline: 3px solid #638b77; outline-offset: 2px; }
+#cropdialog .crop-actions { position: sticky; bottom: -1px; background: white; padding: 9px 0 2px; flex-wrap: wrap; }
+@media (max-width: 680px) {
+  #piecePicker button, .switch button { min-height: 40px; }
+  #cropdialog { padding: 15px; }
+  #cropdialog .crop-actions { bottom: -15px; padding: 10px 0 14px; }
+  #cropdialog .crop-actions button { min-height: 42px; }
+  #cropdialog .dimensions input { font-size: 16px; }
+}
