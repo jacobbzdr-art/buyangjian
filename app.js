@@ -30,7 +30,7 @@ function newFabric(base) {
  }
  return state;
 }
-const fabrics = { all: newFabric(), top: null, bottom: null };
+const fabrics = { all: newFabric(), top: null, inner: null, bottom: null };
 let fabric = fabrics.all;
 const picker = $('piecePicker');
 const partButtons = [...picker.querySelectorAll('button')];
@@ -40,7 +40,10 @@ const colorSwatches = [
 ];
 
 function visibleFabrics() {
- return target === 'all' ? [fabrics.all] : [fabrics.top || fabrics.all, fabrics.bottom || fabrics.all];
+ if (target === 'all') return [fabrics.all];
+ const layers = [fabrics.top, fabrics.bottom];
+ if (viewer?.hasInner) layers.push(fabrics.inner);
+ return layers;
 }
 
 function releaseUnused(url) {
@@ -68,14 +71,24 @@ function updateSwatches() {
 
 function selectTarget(key) {
  picker.hidden = !viewer?.hasSeparates;
- if (target === key) return;
- stopAnalysis();
- ++artSeq;
- if ($('cropdialog').open) $('cropdialog').close();
+ const hasInner = viewer?.hasInner;
+ picker.querySelector('[data-piece="inner"]').hidden = !hasInner;
+ $('topLabel').textContent = hasInner ? '外套' : '上衣';
+ if (key === 'inner' && !hasInner) key = 'top';
  if (key !== 'all' && !fabrics.top) {
    fabrics.top = newFabric(fabrics.all);
    fabrics.bottom = newFabric(fabrics.all);
  }
+ if (key !== 'all' && hasInner && !fabrics.inner) {
+   fabrics.inner = newFabric(fabrics.top);
+ }
+ if (target === key) {
+   updatePieceLabels();
+   return;
+ }
+ stopAnalysis();
+ ++artSeq;
+ if ($('cropdialog').open) $('cropdialog').close();
  target = key;
  fabric = fabrics[key];
  $('lock').checked = fabric.locked;
@@ -165,16 +178,19 @@ function scaleUI() {
  drawDensityProof(dims, known);
 }
 
+function updatePieceLabels() {
+ const label = { all: '', top: $('topLabel').textContent, inner: '内搭', bottom: '裤子' };
+ $('densityTitle').querySelector('label').textContent = label[target] + '图案密度';
+ updateSwatches();
+}
+
 function artUI() {
  const editingPrint = fabric.printed || fabric.awaitingSize;
  $('solidSettings').hidden = editingPrint;
  $('printSettings').hidden = !editingPrint;
  $('density').closest('.motif-density').hidden = !fabric.printed;
  $('example').hidden = !editingPrint;
- $('densityTitle').querySelector('label').textContent = {
-   all: '图案密度', top: '上衣图案密度', bottom: '裤子图案密度'
- }[target];
- updateSwatches();
+ updatePieceLabels();
  $('artName').textContent = fabric.artTitle;
  $('artName').title = fabric.artTitle;
  $('artInfo').textContent = (fabric.custom ? '本地花稿' : '示例花稿') +
@@ -233,7 +249,7 @@ async function choose(model, patternReady){
  if(!viewer)return;
  try{
   await viewer.loadModel('./models/' + model.id + '.glb', {
-    id: model.id, ...webModels[model.id].original,
+    id: model.id, innerPanels: model.innerPanels, ...webModels[model.id].original,
     onProgress(loaded, total) {
       if (token === seq) status('正在打开' + model.name + '… ' + Math.floor(loaded * 100 / total) + '%');
     }
@@ -393,10 +409,16 @@ $('print').onclick=()=>mode(true);$('plain').onclick=()=>mode(false);$('example'
 for(const side of ['front','back'])$(side).onclick=()=>{if(ready){viewer.setView(side);chosenView(side);}};
 $('reset').onclick=()=>{if(ready){viewer.resetView();chosenView('front');}};
 $('robe').addEventListener('robe-view',e=>chosenView(e.detail.view==='orbit'?'free':e.detail.view));
-function fabricName(item) {
+function fabricName(item, length = 26) {
  if (!item.printed) return '素色' + item.color;
  const suffix = item.density.percent === 100 ? '' : '-密度' + item.density.percent + '%';
- return item.artTitle.slice(0, 26) + suffix;
+ return Array.from(item.artTitle).slice(0, length).join('') + suffix;
+}
+function exportFabricName() {
+ const [upper, lower, inner] = visibleFabrics();
+ if (!lower) return fabricName(upper);
+ if (!inner) return '上衣' + fabricName(upper) + '-裤子' + fabricName(lower);
+ return '外套' + fabricName(upper, 12) + '-内搭' + fabricName(inner, 12) + '-裤子' + fabricName(lower, 12);
 }
 $('save').onclick = async () => {
  if (!ready) return;
@@ -404,8 +426,7 @@ $('save').onclick = async () => {
    const layers = visibleFabrics();
    await Promise.all(layers.map(item => item.density.whenSettled()));
    if (!ready) return;
-   const [upper, lower] = visibleFabrics();
-   const name = lower ? '上衣' + fabricName(upper) + '-裤子' + fabricName(lower) : fabricName(upper);
+   const name = exportFabricName();
    const side = {front:'正面',back:'背面',free:'旋转视图'}[view];
    const link = document.createElement('a');
    link.download = current.name + '-' + name + '-' + side + '.png';

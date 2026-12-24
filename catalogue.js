@@ -11,5 +11,9 @@ export const catalogue = [
   { id: 'f1536', name: 'F1536 收口套装' },
   { id: 'f1537', name: 'F1537 圆领套装' },
   { id: 's1583', name: 'S1583 圆领套装' },
-  { id: 's1615', name: 'S1615 熊耳三件套' }
+  {
+    id: 's1615', name: 'S1615 熊耳三件套',
+    // Style3D panel IDs for the camisole front, back, cups and shoulder straps.
+    innerPanels: [4865, 4703, 5347, 8316, 4592, 30050]
+  }
 ];

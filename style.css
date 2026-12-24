@@ -77,7 +77,7 @@
   border-radius: 5px;
 }
 #piecePicker button[aria-pressed="true"] { background: var(--green); color: #fff; font-weight: 600; }
-#piecePicker span {
+#piecePicker span[aria-hidden] {
   width: 19px;
   height: 19px;
   border: 1px solid rgb(130 140 130 / .48);
@@ -85,8 +85,13 @@
   background-size: cover;
   background-position: center;
 }
-#piecePicker[hidden], #solidSettings[hidden], #printSettings[hidden],
+#piecePicker[hidden], #piecePicker button[hidden], #solidSettings[hidden], #printSettings[hidden],
 .motif-density[hidden], #example[hidden] { display: none; }
+#piecePicker:has([data-piece="inner"]:not([hidden])) button {
+  padding-inline: 2px;
+  gap: 4px;
+  white-space: nowrap;
+}
 #solidSettings { margin-bottom: 16px; }
 .color-line { display: flex; gap: 10px; align-items: center; font-size: 14px; }
 .color-line label { margin-right: auto; }

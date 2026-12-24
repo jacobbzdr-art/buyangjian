@@ -26,12 +26,13 @@ function checkedRepeat(width, height) {
   return [width, height];
 }
 
-function collectModel(root) {
+function collectModel(root, innerPanels = []) {
   const geometry = new Set();
   const materials = new Set();
   const textures = new Set();
   const printable = new Map();
   const trouserMaterials = new Map();
+  const innerMaterials = new Map();
   let missingUV = false;
 
   root.traverse(node => {
@@ -39,14 +40,16 @@ function collectModel(root) {
     geometry.add(node.geometry);
     node.castShadow = true;
     node.receiveShadow = true;
-    // The Style3D exports share PRINT across all panels. The trouser legs
-    // and ankle cuffs need their own material, including mirrored panels.
+    // Style3D exports share PRINT across panels. Each separately editable
+    // garment needs its own copy, including mirrored panels and narrow trim.
     const trousers = /^(前裤片|后裤片|脚口)/.test(node.name);
-    if (trousers) {
+    const inner = innerPanels.includes(Number(node.name.match(/\d+$/)?.[0]));
+    if (trousers || inner) {
+      const copies = inner ? innerMaterials : trouserMaterials;
       const split = material => {
         if (!PRINT_MATERIAL.test(material.name)) return material;
-        if (!trouserMaterials.has(material)) trouserMaterials.set(material, material.clone());
-        return trouserMaterials.get(material);
+        if (!copies.has(material)) copies.set(material, material.clone());
+        return copies.get(material);
       };
       node.material = Array.isArray(node.material) ? node.material.map(split) : split(node.material);
     }
@@ -58,12 +61,15 @@ function collectModel(root) {
       if (!PRINT_MATERIAL.test(material.name)) continue;
       if (!node.geometry.getAttribute('uv')) missingUV = true;
       if (!printable.has(material)) {
-        printable.set(material, { trousers, map: material.map, color: material.color.clone() });
+        printable.set(material, { trousers, inner, map: material.map, color: material.color.clone() });
       }
     }
   });
 
-  return { root, geometry, materials, textures, printable, missingUV, separates: trouserMaterials.size > 0 };
+  return {
+    root, geometry, materials, textures, printable, missingUV,
+    separates: trouserMaterials.size > 0, hasInner: innerMaterials.size > 0
+  };
 }
 
 function releaseModel(model) {
@@ -306,7 +312,7 @@ export class RobeViewer {
         if (version !== this.modelVersion) return false;
         gltf = await new GLTFLoader().parseAsync(binary, base);
       }
-      pending = collectModel(gltf.scene);
+      pending = collectModel(gltf.scene, downloadOptions?.innerPanels);
       if (version !== this.modelVersion) {
         releaseModel(pending);
         return false;
@@ -356,12 +362,17 @@ export class RobeViewer {
     return Boolean(this.model?.separates);
   }
 
+  get hasInner() {
+    return Boolean(this.model?.hasInner);
+  }
+
   // Accept already decoded artwork from the fabric controls. Separate texture
   // instances keep the physical repeat independent, even for the same source.
-  setFabrics(top, bottom = null) {
+  setFabrics(top, bottom = null, inner = null) {
     if (this.disposed) throw new Error('预览器已关闭。');
     ++this.patternVersion;
     const layers = bottom ? [top, bottom] : [top];
+    if (bottom && inner) layers.push(inner);
     const next = [];
     const created = [];
     try {
@@ -408,8 +419,9 @@ export class RobeViewer {
   }
 
   applyPattern() {
+    const [top, bottom = top, inner = top] = this.fabrics;
     this.model?.printable.forEach((original, material) => {
-      const layer = original.trousers && this.fabrics[1] || this.fabrics[0];
+      const layer = original.trousers ? bottom : original.inner ? inner : top;
       const map = layer?.texture ?? original.map;
       if (material.map !== map) {
         material.map = map;

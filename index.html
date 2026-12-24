@@ -1,9 +1,9 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fafaf7">
 <meta name="robots" content="noindex, nofollow, noimageindex">
 <!-- build:boot -->
-<link rel="modulepreload" href="./web/studio-FLWFSMGZ.js">
+<link rel="modulepreload" href="./web/studio-6K4MPBHZ.js">
 <link rel="modulepreload" href="./web/chunk-DRQ7SYLC.js">
-<link rel="modulepreload" href="./web/viewer-5VOMGVNB.js">
+<link rel="modulepreload" href="./web/viewer-MGRENLZJ.js">
 <link rel="preload" as="image" href="./artwork/pastel-friends.webp">
 <link rel="preload" as="fetch" crossorigin href="./vendor/draco/draco_wasm_wrapper.js">
 <link rel="preload" as="fetch" crossorigin href="./vendor/draco/draco_decoder.wasm">
@@ -86,7 +86,7 @@
   border-radius: 5px;
 }
 #piecePicker button[aria-pressed="true"] { background: var(--green); color: #fff; font-weight: 600; }
-#piecePicker span {
+#piecePicker span[aria-hidden] {
   width: 19px;
   height: 19px;
   border: 1px solid rgb(130 140 130 / .48);
@@ -94,8 +94,13 @@
   background-size: cover;
   background-position: center;
 }
-#piecePicker[hidden], #solidSettings[hidden], #printSettings[hidden],
+#piecePicker[hidden], #piecePicker button[hidden], #solidSettings[hidden], #printSettings[hidden],
 .motif-density[hidden], #example[hidden] { display: none; }
+#piecePicker:has([data-piece="inner"]:not([hidden])) button {
+  padding-inline: 2px;
+  gap: 4px;
+  white-space: nowrap;
+}
 #solidSettings { margin-bottom: 16px; }
 .color-line { display: flex; gap: 10px; align-items: center; font-size: 14px; }
 .color-line label { margin-right: auto; }
@@ -124,7 +129,8 @@
 <aside class="panel" aria-label="面料设置"><div class="panelhead"><h2>面料设置</h2><div class="switch"><button id="print" class="active" aria-pressed="true">印花</button><button id="plain" aria-pressed="false">素色</button></div></div>
 <div id="piecePicker" role="group" aria-label="设置面料的部位" hidden>
   <button type="button" data-piece="all" aria-pressed="true">整套</button>
-  <button type="button" data-piece="top" aria-pressed="false"><span aria-hidden="true"></span>上衣</button>
+  <button type="button" data-piece="top" aria-pressed="false"><span aria-hidden="true"></span><span id="topLabel">上衣</span></button>
+  <button type="button" data-piece="inner" aria-pressed="false" hidden><span aria-hidden="true"></span>内搭</button>
   <button type="button" data-piece="bottom" aria-pressed="false"><span aria-hidden="true"></span>裤子</button>
 </div>
 <section id="solidSettings" aria-label="素色设置" hidden>
@@ -169,4 +175,4 @@
   <button type="button" id="useProportion" hidden></button>
   <div class="crop-actions"><button type="button" id="estimateCrop" class="textbtn">先看估算效果</button><button type="submit" id="applycrop" class="primary">按实寸试花</button></div>
 </form></dialog>
-<script type="module" src="./web/studio-FLWFSMGZ.js"></script></body></html>
+<script type="module" src="./web/studio-6K4MPBHZ.js"></script></body></html>
